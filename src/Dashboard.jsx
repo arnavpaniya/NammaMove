@@ -237,10 +237,17 @@ export default function Dashboard() {
   const vehicle = all.find((v) => v.id === id);
 
   function choose(key) {
+    if (key) go(1);
     select(key);
     stop(null);
   }
+  function switchPanel(next) {
+    open(false);
+    results(false);
+    go(next);
+  }
   const dismiss = useCallback(() => {
+    go(1);
     select(null);
     stop(null);
     open(false);
@@ -248,11 +255,14 @@ export default function Dashboard() {
   }, []);
   useEffect(() => {
     const escape = (e) => {
-      if (e.key === "Escape") dismiss();
+      if (e.key !== "Escape") return;
+      if (menu || show) switchPanel(page);
+      else if (page !== 1) switchPanel(1);
+      else dismiss();
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [dismiss]);
+  }, [dismiss, menu, show, page]);
   function change(m) {
     setFilter(m);
     zoom(null);
@@ -288,6 +298,7 @@ export default function Dashboard() {
     </select>
   );
   const selectStop = useCallback((p) => {
+    go(1);
     stop(p);
   }, []);
 
@@ -300,7 +311,7 @@ export default function Dashboard() {
     </label>
   );
   return (
-    <div className={page === 1 ? "app fullscreen" : "app"}>
+    <div className="app fullscreen">
       <header>
         <button
           className="mobile"
@@ -313,10 +324,7 @@ export default function Dashboard() {
         <button
           className="brand"
           aria-label="NammaMove overview"
-          onClick={() => {
-            dismiss();
-            go(0);
-          }}
+          onClick={() => switchPanel(0)}
         >
           <span>
             <BusFront size={27} />
@@ -411,10 +419,7 @@ export default function Dashboard() {
           <button
             className="primary"
             aria-label="Directions"
-            onClick={() => {
-              dismiss();
-              go(2);
-            }}
+            onClick={() => switchPanel(2)}
           >
             <Route />
             <span>Directions</span>
@@ -429,11 +434,7 @@ export default function Dashboard() {
               <button
                 key={i}
                 aria-current={i === page ? "page" : undefined}
-                onClick={() => {
-                  dismiss();
-                  go(i);
-                  open(false);
-                }}
+                onClick={() => switchPanel(i)}
               >
                 <Icon />
                 {label}
@@ -449,70 +450,80 @@ export default function Dashboard() {
           <small>Karnataka, India</small>
         </div>
       </aside>
-      <main className={page === 1 ? "large" : ""}>
-        <div className="row heading">
-          <h1>{page === 0 ? "BMTC overview" : pages[page]}</h1>
-          <span>
-            <Clock3 /> {clock} <small>IST</small>
-          </span>
-        </div>
-        {page === 0 && (
-          <div className="cards">
-            {[
-              ["area", "BMSIT&M area"],
-              ["campus", "Campus buses"],
-            ].map(([key, label]) => (
-              <button
-                key={key}
-                className="card bus"
-                aria-pressed={filter === key}
-                onClick={() => change(key)}
-              >
-                <strong>{label}</strong>
-                <span>
-                  <b>{all.filter((v) => matches(v.r, key)).length}</b> active
-                </span>
-                <img src="/bus.svg" alt="" />
-              </button>
-            ))}
-          </div>
-        )}
-        {page < 2 ? (
-          <div className="workspace">
-            <CityMap
+      <main>
+        <div className="workspace">
+          <CityMap
+            {...{
+              filter,
+              setFilter: change,
+              vehicles: vehicle?.r.key ? [vehicle] : visible,
+              selected: vehicle?.id,
+              selectedStop: point,
+              dismiss,
+              choose,
+              stop: selectStop,
+              focus,
+            }}
+          />
+          {page === 1 && (vehicle || point) && (
+            <Details
+              key={point ? point.r.title + point.i : vehicle.id}
               {...{
-                filter,
-                setFilter: change,
-                vehicles: vehicle?.r.key ? [vehicle] : visible,
-                selected: vehicle?.id,
-                selectedStop: point,
-                dismiss,
+                vehicle,
+                point,
+                inspect: selectStop,
+                plan,
+                close: dismiss,
+                vehicles: all,
                 choose,
-                stop: selectStop,
-                focus,
+                delay,
               }}
             />
-            {(vehicle || point) && (
-              <Details
-                key={point ? point.r.title + point.i : vehicle.id}
-                {...{
-                  vehicle,
-                  point,
-                  inspect: selectStop,
-                  plan,
-                  close: dismiss,
-                  vehicles: all,
-                  choose,
-                  delay,
-                }}
-              />
+          )}
+        </div>
+        {page !== 1 && (
+          <section
+            key={page}
+            className="panel sub mapDrawer"
+            aria-labelledby="panel-title"
+          >
+            <div className="row drawerTitle">
+              <h2 id="panel-title">
+                {page === 0 ? "BMTC overview" : pages[page]}
+              </h2>
+              {page === 0 && (
+                <small>
+                  <Clock3 /> {clock} IST
+                </small>
+              )}
+              <button aria-label="Close panel" onClick={() => switchPanel(1)}>
+                <X />
+              </button>
+            </div>
+            {page === 0 && (
+              <div className="cards">
+                {[
+                  ["area", "BMSIT&M area"],
+                  ["campus", "Campus buses"],
+                ].map(([key, label]) => (
+                  <button
+                    key={key}
+                    className="card bus"
+                    aria-pressed={filter === key}
+                    onClick={() => change(key)}
+                  >
+                    <strong>{label}</strong>
+                    <span>
+                      <b>{all.filter((v) => matches(v.r, key)).length}</b>{" "}
+                      active
+                    </span>
+                    <img src="/bus.svg" alt="" />
+                  </button>
+                ))}
+              </div>
             )}
-          </div>
-        ) : (
-          <section className="panel sub">
             {(page === 2 || page === 4) && (
               <>
-                <h2>{page === 2 ? "Compare journeys" : "Journey emissions"}</h2>
                 <div className="fields">
                   {picker("From", from, start)}
                   <button
@@ -584,7 +595,7 @@ export default function Dashboard() {
             {page === 3 && (
               <>
                 <div className="row">
-                  <h2>Road conditions</h2>
+                  <strong>Road conditions</strong>
                   {condition}
                 </div>
                 <p>
