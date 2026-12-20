@@ -1,3 +1,5 @@
+import bmtc from "./bmtc.json" with { type: "json" };
+import rail from "./metro.json" with { type: "json" };
 import roads from "./roads.json" with { type: "json" };
 export const modes = ["bus", "metro", "auto", "cab"];
 export const labels = {
@@ -12,44 +14,6 @@ export const colors = {
   auto: "#15975d",
   cab: "#ed9b17",
 };
-const stations = [
-  [12.9757, 77.5728],
-  [12.9743, 77.5842],
-  [12.9797, 77.5929],
-  [12.9809, 77.5979],
-  [12.9755, 77.6068],
-  [12.9729, 77.617],
-  [12.9645, 77.6266],
-  [12.9784, 77.6389],
-];
-const purple = stations.slice(1).map((point, i) => [
-  stations[i],
-  ...[
-    [[12.9744, 77.578]],
-    [
-      [12.975, 77.588],
-      [12.9787, 77.591],
-    ],
-    [],
-    [
-      [12.9806, 77.6005],
-      [12.979, 77.6025],
-      [12.976, 77.6046],
-    ],
-    [[12.9749, 77.611]],
-    [
-      [12.971, 77.6204],
-      [12.965, 77.624],
-    ],
-    [
-      [12.9644, 77.63],
-      [12.967, 77.633],
-      [12.9768, 77.637],
-      [12.9782, 77.638],
-    ],
-  ][i],
-  point,
-]);
 export const km = (a, b) =>
   Math.hypot(111.2 * (b[0] - a[0]), 108.4 * (b[1] - a[1]));
 function route(mode, title, names, paths, speed, capacity) {
@@ -70,37 +34,33 @@ function route(mode, title, names, paths, speed, capacity) {
   };
 }
 export const routes = {
-  bus: route(
-    "bus",
-    "V-335E",
-    [
-      "HAL Main Gate",
-      "Manipal Hospital",
-      "Domlur",
-      "Richmond Circle",
-      "Corporation",
-      "Majestic",
-    ],
-    roads.bus,
-    28,
-    60,
+  ...Object.fromEntries(
+    Object.entries(bmtc).map(([key, data], index) => {
+      const number = data.title.split(" ")[0];
+      return [
+        key,
+        {
+          ...route("bus", number, data.names, data.paths, 28, 60),
+          key,
+          variant: data.title,
+          ids: data.ids,
+          index,
+          campus: data.names.some((n) => n.startsWith("BMSIT")),
+          description:
+            number + " · " + data.names[0] + " → " + data.names.at(-1),
+        },
+      ];
+    }),
   ),
-  metro: route(
-    "metro",
-    "Purple Line",
-    [
-      "Majestic",
-      "Central College",
-      "Vidhana Soudha",
-      "Cubbon Park",
-      "MG Road",
-      "Trinity",
-      "Halasuru",
-      "Indiranagar",
-    ],
-    purple,
-    43,
-    900,
+  ...Object.fromEntries(
+    Object.entries(rail).map(([key, line]) => [
+      key,
+      {
+        ...route("metro", line.title, line.names, line.paths, 43, 900),
+        key,
+        color: line.color,
+      },
+    ]),
   ),
   auto: route(
     "auto",
@@ -125,7 +85,15 @@ export const routes = {
     4,
   ),
 };
-export const places = Object.values(routes).flatMap((r) =>
+export const corridors = Object.values(routes);
+export const lines = corridors.filter((r) => r.mode === "metro");
+export const buses = corridors.filter((r) => r.mode === "bus");
+export const matches = (r, filter) =>
+  filter === "all" ||
+  (filter === "campus" && r.campus) ||
+  filter === r.mode ||
+  filter === r.key;
+export const places = corridors.flatMap((r) =>
   r.names.map((name, i) => ({
     name,
     r,
@@ -134,18 +102,28 @@ export const places = Object.values(routes).flatMap((r) =>
   })),
 );
 export const fleet = [0.48, 0.82, 0.17, 0.66, 0.97, 0.33].flatMap((offset, i) =>
-  modes.map((mode) => {
-    const r = routes[mode],
-      reverse = mode === "metro" && i % 2 === 1;
-    return {
-      r,
-      reverse,
-      id: mode.toUpperCase() + "-" + (101 + i),
-      load: Math.ceil((r.capacity * (0.64 + i * 0.13)) % r.capacity),
-      offset:
-        mode === "metro" ? [0.13, 0.61, 0.89, 0.34, 0.57, 0.9][i] : offset,
-    };
-  }),
+  corridors
+    .filter((r) => r.mode !== "bus" || i % 2 === 0)
+    .map((r) => {
+      const mode = r.mode,
+        reverse = mode === "metro" && i % 2 === 1;
+      return {
+        r,
+        reverse,
+        batch: i,
+        id:
+          mode === "bus"
+            ? "BUS-" + (101 + r.index + 100 * i)
+            : (r.key || mode).toUpperCase() + "-" + (101 + i),
+        load: Math.ceil((r.capacity * (0.64 + i * 0.13)) % r.capacity),
+        offset:
+          mode === "bus"
+            ? (offset + 0.22 + r.index * 0.137) % 1
+            : mode === "metro"
+              ? [0.14, 0.36, 0.45, 0.12, 0.27, 0.25][i]
+              : offset,
+      };
+    }),
 );
 export const traffic = { Light: 1, Moderate: 1.3, Heavy: 1.85 };
 export function locate(v, time) {
@@ -176,6 +154,7 @@ export function locate(v, time) {
         reverse,
         point,
         previous: r.names[i + Number(reverse)],
+        nextIndex: i + Number(!reverse),
         next: r.names[i + Number(!reverse)],
         end: r.names[reverse ? 0 : r.names.length - 1],
         seconds: Math.max(0, duration - t),
@@ -193,34 +172,101 @@ export const factors = {
   cab: 0.18,
   walk: 0,
 };
+
+// Each interchange is one node shared by the lines serving it.
+const links = new Map();
+for (const r of lines) {
+  r.names.forEach((name) => links.set(name, links.get(name) || []));
+  r.legs.forEach(({ length }, i) => {
+    const a = r.names[i],
+      b = r.names[i + 1];
+    links.get(a).push({ to: b, r, length });
+    links.get(b).push({ to: a, r, length });
+  });
+}
+export function railJourney(start, end) {
+  const queue = [start],
+    previous = new Map([[start, null]]);
+  for (const name of queue) {
+    if (name === end) break;
+    for (const edge of links.get(name) || []) {
+      if (previous.has(edge.to)) continue;
+      previous.set(edge.to, { from: name, ...edge });
+      queue.push(edge.to);
+    }
+  }
+  if (!previous.has(end)) return [];
+  const edges = [];
+  for (let edge = previous.get(end); edge; edge = previous.get(edge.from))
+    edges.push(edge);
+  const legs = [];
+  for (const edge of edges.reverse()) {
+    if (legs.at(-1)?.line !== edge.r.title)
+      legs.push({
+        mode: "metro",
+        line: edge.r.title,
+        from: edge.from,
+        distance: 0,
+      });
+    const leg = legs.at(-1);
+    leg.distance += edge.length;
+    leg.via = leg.line + " · " + leg.from + " → " + edge.to;
+  }
+  return legs;
+}
 export function journeys(from, to, delay) {
   const distance = km(from.point, to.point) * 1.25;
   const options = ["auto", "cab"].map((mode) => [{ mode, distance }]);
-  for (const mode of ["bus", "metro"]) {
-    const r = routes[mode],
-      stops = places.filter((p) => p.r === r);
-    const nearest = (p) =>
-      stops.reduce((a, b) =>
-        km(a.point, p.point) < km(b.point, p.point) ? a : b,
-      );
-    const a = nearest(from),
-      b = nearest(to);
-    if (a === b || (mode === "bus" && a.i > b.i)) continue;
-    const access = (d) => ({ mode: d < 0.7 ? "walk" : "auto", distance: d });
+  const access = (d) => ({ mode: d < 0.7 ? "walk" : "auto", distance: d });
+  const railStops = places.filter((p) => p.r.mode === "metro");
+  const nearest = (p) =>
+    railStops.reduce((a, b) =>
+      km(a.point, p.point) < km(b.point, p.point) ? a : b,
+    );
+  const a = nearest(from),
+    b = nearest(to);
+  if (a.name !== b.name)
     options.push(
       [
         access(km(from.point, a.point) * 1.25),
-        {
-          mode,
-          distance: r.legs
-            .slice(Math.min(a.i, b.i), Math.max(a.i, b.i))
-            .reduce((n, l) => n + l.length, 0),
-          via: r.title + " · " + a.name + " → " + b.name,
-        },
+        ...railJourney(a.name, b.name),
         access(km(to.point, b.point) * 1.25),
       ].filter((l) => l.distance > 0.001),
     );
+  // Check each direction independently. Never reverse a one-way service.
+  const choices = [];
+  for (const r of buses) {
+    const stops = places.filter((p) => p.r === r);
+    const closest = (p) =>
+      stops.reduce((a, b) =>
+        km(a.point, p.point) < km(b.point, p.point) ? a : b,
+      );
+    const start = closest(from),
+      end = closest(to);
+    if (start.i >= end.i) continue;
+    const first = km(from.point, start.point) * 1.25,
+      last = km(end.point, to.point) * 1.25;
+    if (first + last > Math.max(2, distance * 0.6)) continue;
+    const ride = r.legs.slice(start.i, end.i).reduce((n, l) => n + l.length, 0);
+    const leg = {
+      mode: "bus",
+      line: "BMTC " + r.title,
+      distance: ride,
+      via: r.title + " · " + start.name + " → " + end.name,
+    };
+    choices.push({
+      score: 3 * (first + last) + ride,
+      legs: [access(first), leg, access(last)].filter(
+        (l) => l.distance > 0.001,
+      ),
+    });
   }
+  options.push(
+    ...choices
+      .sort((a, b) => a.score - b.score)
+      .slice(0, 3)
+      .map((c) => c.legs),
+  );
   return options
     .map((legs) => {
       let minutes = 0,
@@ -228,7 +274,12 @@ export function journeys(from, to, delay) {
         co2 = 0;
       for (const { mode, distance: d } of legs) {
         minutes +=
-          ((60 * d) / (routes[mode]?.speed || 5)) *
+          ((60 * d) /
+            (mode === "bus"
+              ? buses[0].speed
+              : mode === "metro"
+                ? lines[0].speed
+                : routes[mode]?.speed || 5)) *
             (["metro", "walk"].includes(mode) ? 1 : delay) +
           (mode === "walk" ? 0 : 4);
         cost += {

@@ -8,11 +8,30 @@ NammaMove is an interactive EVS project website that brings BMTC buses, Namma Me
 
 ## Current demo
 
-Open the overview to follow 16 simulated vehicles. Choose a mode card to filter the map, select a marker for its next stop, or search for a stop or vehicle. Use Journeys and Eco impact to compare the same trip. Reset restores the demo fleet and pauses the clock at 08:00 IST. Reduced-motion users start paused.
+The full-window Live map opens with 70 simulated vehicles by default. From All transport, choose BMTC buses, then BMSIT to show campus services. Select a direction in the route menu, then tap a bus to inspect the ordered stops. Select Namma Metro to see all four lines, then choose a line to zoom to its operating section. Search for a station or vehicle to open its details. Vehicles stay stationary when reduced motion is enabled.
 
-- The map covers a simplified Majestic–Indiranagar segment of the [Purple Line](https://english.bmrc.co.in/about-us/) and selected stops on a [V-335E variant towards Majestic](https://bengaluruconnect.com/bus/routes/v-335e-down-kempegowda-bus-station). These examples are separate from the candidate services below.
-- Metro geometry is approximate. Road paths in `src/roads.json` were generated with [OSRM](https://project-osrm.org/) using [OpenStreetMap data](https://www.openstreetmap.org/copyright) (ODbL). They illustrate driving routes between sample points. Stops and paths have not been verified against operator feeds. Trains reverse at the demo boundaries. Road vehicles restart their sample trips.
-- The planner compares direct road options and available single-corridor rides using the nearest modeled stops. It can add walking or auto connections. It does not calculate full-network transfers. Fares, congestion, passenger loads and emissions factors are teaching assumptions. See Eco impact for the calculations.
+- The map covers the [BMRCL operating corridors](https://english.bmrc.co.in/about-us/) and 12 selected BMTC service variants. The Purple, Green, Yellow and Pink sections have 37, 32, 16 and 6 stops respectively, with 88 distinct stations.
+- `src/metro.json` contains ordered stations and paths split at station coordinates from the [India_GTFS Bengaluru Metro archive](https://github.com/reclaimchennai/India_GTFS/tree/main/karnataka) by [India Metro](https://metro.reclaim.city/). Auto and cab paths in `src/roads.json` were generated with [OSRM](https://project-osrm.org/). The geographic data files derive from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) and are available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Geometry is approximate. Trains reverse at the line ends. Road vehicles restart their trips.
+- The planner uses the nearest modeled stops. It supports metro transfers at Majestic, RV Road and Jayadeva Hospital and adds walking or auto connections. Fares, congestion, passenger loads and emissions factors are teaching assumptions. See Eco impact for the calculations.
+
+## BMTC coverage
+
+The [India_GTFS Bengaluru bus archive](https://github.com/reclaimchennai/India_GTFS/tree/main/karnataka) combines [Vonter BMTC](https://github.com/Vonter/bmtc-gtfs) and BMTC app data. This selection in `src/bmtc.json` is adapted under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The snapshot contains 23 directional paths and 710 distinct stop IDs. Each direction uses a representative trip from the most frequent shape for that variant, split by GTFS stop distances. Nine segments were shortened to remove apparent geometry loops. The paths are approximate and the moving fleet does not follow published schedules.
+
+| Route | Selected connection |
+| --- | --- |
+| 285 | BMSIT ↔ Yelahanka Old Town |
+| 285-M | BMSIT ↔ Majestic, plus Doddaballapura ↔ Majestic via Avalahalli |
+| 500-D | BMSIT → Central Silk Board, plus Central Silk Board ↔ Hebbala |
+| V-335E | Kadugodi ↔ Majestic |
+| 401-K | Kengeri ↔ Yelahanka Old Town |
+| KIA-8 | Electronic City ↔ Airport |
+| 276 | Vidyaranyapura ↔ Majestic |
+| 365 | Bannerughatta National Park ↔ Majestic |
+| 201 | Srinagara ↔ Domlur |
+| 600-F | Banashankari ↔ Attibele |
+
+The planner compares up to three direct bus rides with access legs. It does not infer reverse service or bus-to-bus transfers.
 
 ## Problem statement
 
@@ -38,8 +57,7 @@ Passengers often need to consult separate services to compare buses, metro train
 | Journey planner | Origin and destination search with journey comparisons by duration, cost, transfers and estimated emissions |
 | Traffic monitor | Illustrative congestion, delays and service alerts |
 | Eco impact | Transparent, assumption-based CO₂e comparisons between transport choices |
-| Simulation controls | Play, pause, reset, playback speed, traffic conditions and vehicle density |
-| Preferences | Transport filters, selected routes, saved preferences and light/dark themes |
+| Filters | Transport modes, bus variants and metro lines |
 
 ## Design direction
 
@@ -59,28 +77,14 @@ The interface uses soft, rounded cards, layered shadows, raised buttons and appr
 
 ### Vehicle art and animation
 
-- Original, anime-inspired cartoon versions of BMTC buses, metro trains, Bengaluru-style autos and cabs.
+- Overview illustrations of BMTC buses, metro trains, Bengaluru-style autos and cabs.
 - Clay-style icons and vehicle illustrations with consistent colours and proportions.
 - Smooth movement along predefined paths, brief station stops and clickable vehicle information.
-- Subtle press, hover and arrival animations. Respect reduced-motion preferences and keep controls usable with a keyboard.
+- The overview cards stay still when hovered or pressed. Respect reduced-motion preferences and keep controls usable with a keyboard.
 
-### Desktop layout
+### Map and navigation
 
-```text
-+----------------------------------------------------------------+
-| NammaMove         Search destination       Theme    Demo mode    |
-+--------------+-------------------------------------------------+
-| Overview     | Active vehicles | Passengers | Estimated CO2e   |
-| Live Map     +-----------------------------------+-------------+
-| Journeys     | Interactive Bengaluru map         | Vehicle and |
-| Traffic      | Routes, markers and stops         | stop details|
-| Eco Impact   |                                   |             |
-| Settings     +-----------------------------------+-------------+
-|              | Play / Pause | Speed | Traffic | Reset          |
-+--------------+-------------------------------------------------+
-```
-
-On mobile, the navigation and detail panels collapse to keep the map accessible.
+Search, mode selection and Directions float above the edge-to-edge map. The menu opens Overview, Journeys, Traffic and Eco impact. Overview offers static mode cards for filtering. Select a bus or train to isolate its route, fit all stops in view and display their names in travel order. Select a stop from the list or map to inspect it, then return to the route or close the panel to restore your previous view. Close the panel with the × button, a tap on the map background or Escape. On phones, details open as a bottom sheet.
 
 ## Bengaluru transport network
 
@@ -120,12 +124,12 @@ Model Namma Metro using its real line colours, route geometry and complete order
 
 ## Next.js project structure
 
-The Next.js App Router serves a single dashboard. The browser loads the interactive dashboard client-side because Leaflet needs the DOM. The app uses React Leaflet, Outfit, CSS variables, local storage and native progress bars. Map tiles require an internet connection.
+The Next.js App Router serves a single dashboard. The browser loads the interactive dashboard client-side because Leaflet needs the DOM. The app uses React Leaflet, Outfit, CSS variables and native progress bars. Map tiles require an internet connection.
 
 | Path | Purpose |
 | --- | --- |
 | `src/app/` | App Router page, layout and responsive styles |
-| `src/Dashboard.jsx` | Navigation, simulation controls, preferences and journey views |
+| `src/Dashboard.jsx` | Navigation, vehicle details, traffic and journey views |
 | `src/CityMap.jsx` | OpenStreetMap tiles, interactive routes and markers |
 | `src/network.js` | Fleet, route interpolation, trip and emissions calculations |
 | `src/roads.json` | Sample road paths |
@@ -145,7 +149,7 @@ Journey comparisons use a small curated demo network. They will not promise exha
 | Selected verified route geometry | Arrival times and service delays |
 | City landmarks | Fare estimates and emissions assumptions |
 
-The interface must show a persistent **Demo / Simulated data** indicator. Do not imply a live connection to BMTC, BMRCL, traffic authorities or cab operators.
+The Traffic page explains the simulated vehicle data and estimates. Do not imply a live connection to BMTC, BMRCL, traffic authorities or cab operators.
 
 ## Environmental impact methodology
 
@@ -159,13 +163,13 @@ Use documented, mode-specific assumptions and consistent units. Explain occupanc
 
 ## Demo workflow
 
-1. Open the overview and start the city simulation.
+1. Open the map.
 2. Select a vehicle on the map to see its route, next stop and simulated arrival.
 3. Filter the map by BMTC, Metro, auto or cab.
 4. Choose an origin and destination and compare sample journeys.
 5. Increase traffic congestion to demonstrate changes in estimated arrivals.
 6. Open Eco Impact to compare estimated emissions.
-7. Reset the simulation to its initial state for the next presentation.
+7. Reload the page to return to the initial map.
 
 ## Development roadmap
 
@@ -175,7 +179,7 @@ Use documented, mode-specific assumptions and consistent units. Explain occupanc
 - [x] Build the responsive dashboard and navigation.
 - [x] Integrate the Bengaluru map and curate sample route and station data.
 - [x] Create original vehicle illustrations and transport markers.
-- [x] Implement vehicle movement, tracking and simulation controls.
+- [x] Implement vehicle movement, tracking and traffic adjustments.
 - [x] Implement the multimodal journey planner and traffic demonstrator.
 - [x] Add environmental calculations with documented assumptions.
 - [ ] Verify precise station and road geometry and add more corridors.

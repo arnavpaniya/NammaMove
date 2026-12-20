@@ -1,18 +1,12 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   LayoutGrid,
   Map,
   Route,
   TrafficCone,
   Leaf,
-  Settings,
   Search,
-  Moon,
-  Sun,
   MapPin,
-  Pause,
-  Play,
-  RotateCcw,
   Users,
   Clock3,
   BusFront,
@@ -21,7 +15,6 @@ import {
   ArrowRight,
   ArrowUpDown,
   ChevronRight,
-  Activity,
 } from "lucide-react";
 import {
   modes,
@@ -29,38 +22,45 @@ import {
   colors,
   places,
   fleet,
+  lines,
+  buses,
+  matches,
   traffic,
   locate,
   journeys,
   factors,
 } from "./network";
 import CityMap from "./CityMap";
-const pages = [
-  "Overview",
-  "Live map",
-  "Journeys",
-  "Traffic",
-  "Eco impact",
-  "Settings",
-];
-const nav = [LayoutGrid, Map, Route, TrafficCone, Leaf, Settings];
-const defaults = {
-  dark: false,
-  density: 4,
-  filter: "all",
-  speed: 1,
-  traffic: "Moderate",
-};
-function saved() {
-  try {
-    return { ...defaults, ...JSON.parse(localStorage.getItem("namma-v1")) };
-  } catch {
-    return defaults;
-  }
-}
+const pages = ["Overview", "Live map", "Journeys", "Traffic", "Eco impact"];
+const nav = [LayoutGrid, Map, Route, TrafficCone, Leaf];
+const majestic = places.findIndex(
+  (p) => p.r.key === "purple" && p.name === "Majestic",
+);
+const indiranagar = places.findIndex(
+  (p) => p.r.key === "purple" && p.name === "Indiranagar",
+);
+const stopOptions = places.map((p, i) => (
+  <option key={i} value={i}>
+    {p.name} · {p.r.title}
+    {p.r.mode === "bus" ? " → " + p.r.names.at(-1) : ""}
+  </option>
+));
 const duration = (s) => Math.ceil(s / 60) + " min";
-function Details({ vehicle: v, point, plan, close, vehicles, choose, delay }) {
-  if (point)
+function Details({
+  vehicle: v,
+  point,
+  plan,
+  close,
+  vehicles,
+  choose,
+  delay,
+  inspect,
+}) {
+  if (point) {
+    const serves = (x) =>
+      point.r.mode === "bus"
+        ? x.r.mode === "bus" && x.r.ids[x.nextIndex] === point.r.ids[point.i]
+        : x.r.mode === point.r.mode && x.next === point.name;
     return (
       <section className="panel details">
         <div className="row">
@@ -69,41 +69,61 @@ function Details({ vehicle: v, point, plan, close, vehicles, choose, delay }) {
             <X />
           </button>
         </div>
-        <h3>{point.name}</h3>
-        {point.r.title}
-        <p>Approaching vehicles</p>
-        {vehicles
-          .filter((x) => x.r === point.r && x.next === point.name)
-          .map((x) => (
-            <button
-              className="row line"
-              key={x.id}
-              onClick={() => choose(x.id)}
-            >
-              {x.id}
-              <b>{duration(x.seconds * (x.r.mode === "metro" ? 1 : delay))}</b>
-            </button>
-          ))}
-        {!vehicles.some((x) => x.r === point.r && x.next === point.name) && (
-          <p>No vehicle on the preceding segment.</p>
+        {v && (
+          <button className="backToRoute" onClick={() => choose(v.id)}>
+            ← Back to {v.r.title}
+          </button>
         )}
+        <h3>{point.name}</h3>
+        {point.r.mode === "metro"
+          ? lines
+              .filter((r) => r.names.includes(point.name))
+              .map((r) => (
+                <span key={r.key}>
+                  <i style={{ background: r.color }} />
+                  {r.title}
+                </span>
+              ))
+          : point.r.description || point.r.title}
+        <p>Approaching vehicles</p>
+        {vehicles.filter(serves).map((x) => (
+          <button className="row line" key={x.id} onClick={() => choose(x.id)}>
+            {x.id}
+            <b>{duration(x.seconds * (x.r.mode === "metro" ? 1 : delay))}</b>
+          </button>
+        ))}
+        {!vehicles.some(serves) && <p>No vehicle on the preceding segment.</p>}
         <button className="primary" onClick={() => plan(point)}>
           Plan trip here <ArrowRight />
         </button>
       </section>
     );
+  }
   const { r, id, load } = v;
   return (
-    <section className="panel details" style={{ "--accent": colors[r.mode] }}>
+    <section
+      className="panel details"
+      style={{ "--accent": r.color || colors[r.mode] }}
+    >
       <div className="row">
         <h2>Vehicle details</h2>
         <span className="status">
           <i />
           {v.seconds ? "Moving" : "At stop"}
         </span>
+        <button onClick={close} aria-label="Close vehicle details">
+          <X />
+        </button>
       </div>
-      <div className={"scene " + r.mode}>
-        <img src={"/" + r.mode + ".svg"} alt="" />
+      <div
+        className={"scene " + r.mode}
+        style={
+          r.color
+            ? { "--tint": "color-mix(in srgb, " + r.color + " 26%, white)" }
+            : undefined
+        }
+      >
+        <img src={"/" + r.mode + ".svg#" + (r.key || r.mode)} alt="" />
       </div>
       <div className="row">
         <h3>
@@ -113,6 +133,26 @@ function Details({ vehicle: v, point, plan, close, vehicles, choose, delay }) {
         <small>{id}</small>
       </div>
       <p className="direction">Towards {v.end}</p>
+      {r.key && (
+        <details open className="routeStops" key={r.key}>
+          <summary>
+            {r.names.length} stops · {r.title}
+          </summary>
+          <ol>
+            {places
+              .filter((p) => p.r === r)
+              .sort((a, b) => (v.reverse ? b.i - a.i : a.i - b.i))
+              .map((p) => (
+                <li
+                  key={p.i}
+                  aria-current={v.nextIndex === p.i ? "step" : undefined}
+                >
+                  <button onClick={() => inspect(p)}>{p.name}</button>
+                </li>
+              ))}
+          </ol>
+        </details>
+      )}
       <div className="track">
         <div>
           <small>Previous stop</small>
@@ -140,7 +180,9 @@ function Details({ vehicle: v, point, plan, close, vehicles, choose, delay }) {
       <progress value={load} max={r.capacity} />
       <button
         className="trip"
-        onClick={() => plan(places.find((p) => p.r === r && p.name === v.next))}
+        onClick={() =>
+          plan(places.find((p) => p.r === r && p.i === v.nextIndex))
+        }
       >
         <Route /> Plan a journey <ChevronRight />
       </button>
@@ -148,110 +190,123 @@ function Details({ vehicle: v, point, plan, close, vehicles, choose, delay }) {
   );
 }
 export default function Dashboard() {
-  const [prefs, set] = useState(saved),
-    { dark, density, filter, speed } = prefs;
-  const update = (values) => set((p) => ({ ...p, ...values }));
-  const [page, go] = useState(0),
+  const [filter, setFilter] = useState("all");
+  const [conditionName, setCondition] = useState("Moderate");
+  const [page, go] = useState(1),
     [menu, open] = useState(false),
     [q, search] = useState(""),
     [show, results] = useState(false);
-  const [running, run] = useState(
+  const [running] = useState(
     !matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   const [time, tick] = useState({ rail: 0, road: 0 }),
-    [id, select] = useState("BUS-101"),
+    [id, select] = useState(null),
     [point, stop] = useState(null),
     [focus, zoom] = useState(null);
-  const [collapsed, collapse] = useState(true);
-  const [from, start] = useState(6),
-    [to, end] = useState(13);
-  const delay = traffic[prefs.traffic];
-  useEffect(() => {
-    try {
-      localStorage.setItem("namma-v1", JSON.stringify(prefs));
-    } catch {}
-  }, [prefs]);
+
+  const [from, start] = useState(majestic),
+    [to, end] = useState(indiranagar);
+  const delay = traffic[conditionName];
   useEffect(() => {
     if (!running) return;
     const timer = setInterval(
       () =>
         tick((t) => ({
-          rail: t.rail + 0.2 * speed,
-          road: t.road + (0.2 * speed) / delay,
+          rail: t.rail + 0.2,
+          road: t.road + 0.2 / delay,
         })),
       200,
     );
     return () => clearInterval(timer);
-  }, [running, speed, delay]);
+  }, [running, delay]);
   const all = fleet
-    .slice(0, density * 4)
+    .filter((v) => v.batch < 4)
     .map((v) => locate(v, v.r.mode === "metro" ? time.rail : time.road));
-  const visible = all.filter((v) => filter === "all" || filter === v.r.mode);
-  const vehicle = visible.find((v) => v.id === id) || visible[0];
+  const visible = all.filter((v) => matches(v.r, filter));
+  const vehicle = visible.find((v) => v.id === id);
+  const activeMode = filter === "all" ? "all" : visible[0].r.mode;
   function choose(key) {
     select(key);
     stop(null);
-    collapse(false);
   }
+  const dismiss = useCallback(() => {
+    select(null);
+    stop(null);
+    open(false);
+    results(false);
+  }, []);
+  useEffect(() => {
+    const escape = (e) => {
+      if (e.key === "Escape") dismiss();
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [dismiss]);
   function change(m) {
-    update({ filter: m });
+    setFilter(m);
     zoom(null);
-    choose((all.find((v) => v.r.mode === m) || all[0]).id);
+    choose(null);
   }
   function plan(p) {
     const n = places.indexOf(p);
-    if (from === n) start(n === 6 ? 13 : 6);
+    if (from === n) start(n === majestic ? indiranagar : majestic);
     end(n);
     go(2);
   }
-  function reset() {
-    tick({ rail: 0, road: 0 });
-    set({ ...defaults, dark });
-    choose("BUS-101");
-    zoom(null);
-    collapse(true);
-    run(false);
-    go(0);
-  }
-  const options = journeys(places[from], places[to], delay);
-  const passengers = all.reduce((n, v) => n + v.load, 0);
-  const clock = new Date((8 * 3600 + time.rail) * 1000)
-    .toISOString()
-    .slice(11, 19);
+  const options =
+    page === 2 || page === 4 ? journeys(places[from], places[to], delay) : [];
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 10000);
+    return () => clearInterval(timer);
+  }, []);
+  const clock = now.toLocaleTimeString("en-GB", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
   const condition = (
     <select
       aria-label="Traffic"
-      value={prefs.traffic}
-      onChange={(e) => update({ traffic: e.target.value })}
+      value={conditionName}
+      onChange={(e) => setCondition(e.target.value)}
     >
       {Object.keys(traffic).map((k) => (
         <option key={k}>{k}</option>
       ))}
     </select>
   );
+  const selectStop = useCallback((p) => {
+    stop(p);
+  }, []);
+
   const picker = (label, n, fn) => (
     <label>
       {label}
       <select value={n} onChange={(e) => fn(+e.target.value)}>
-        {places.map((p, i) => (
-          <option key={i} value={i}>
-            {p.name} · {p.r.title}
-          </option>
-        ))}
+        {stopOptions}
       </select>
     </label>
   );
   return (
-    <div className={"app " + (dark ? "dark" : "")}>
+    <div className={page === 1 ? "app fullscreen" : "app"}>
       <header>
         <button
           className="mobile"
           aria-label="Menu"
+          aria-expanded={menu}
           onClick={() => open(!menu)}
         >
           {menu ? <X /> : <Menu />}
         </button>
-        <button className="brand" onClick={() => go(0)}>
+        <button
+          className="brand"
+          aria-label="NammaMove overview"
+          onClick={() => {
+            dismiss();
+            go(0);
+          }}
+        >
           <span>
             <BusFront size={27} />
           </span>
@@ -281,6 +336,27 @@ export default function Dashboard() {
           />
           {show && (
             <div className="results panel">
+              {q.trim() &&
+                buses
+                  .filter((r) =>
+                    r.description
+                      .toLowerCase()
+                      .includes(q.trim().toLowerCase()),
+                  )
+                  .map((r) => (
+                    <button
+                      key={r.key}
+                      onClick={() => {
+                        change(r.key);
+                        go(1);
+                        results(false);
+                        search("");
+                      }}
+                    >
+                      <BusFront size={16} />
+                      {r.description}
+                    </button>
+                  ))}
               {[...places, ...all]
                 .filter((x) =>
                   [x.name, x.id, x.r.title, labels[x.r.mode]]
@@ -288,11 +364,12 @@ export default function Dashboard() {
                     .toLowerCase()
                     .includes(q.trim().toLowerCase()),
                 )
+                .slice(0, 60)
                 .map((x, i) => (
                   <button
                     key={i}
                     onClick={() => {
-                      change(x.r.mode);
+                      change(x.r.key || x.r.mode);
                       if (x.id) choose(x.id);
                       else stop(x);
                       zoom({ ...x });
@@ -302,26 +379,41 @@ export default function Dashboard() {
                     }}
                   >
                     {x.name || x.id} · {x.r.title}
+                    {x.r.mode === "bus" ? " → " + x.r.names.at(-1) : ""}
                   </button>
                 ))}
               <small>No matches</small>
             </div>
           )}
         </div>
-        <div className="tools">
-          <button
-            className="theme"
-            aria-label="Toggle theme"
-            onClick={() => update({ dark: !dark })}
-          >
-            {dark ? <Sun /> : <Moon />}
-          </button>
-          <span className="demo" title="Simulated data only">
-            <i />
-            Demo mode
-          </span>
-        </div>
       </header>
+      {page === 1 && (
+        <div className="mapActions">
+          <select
+            aria-label="Transport mode"
+            value={activeMode}
+            onChange={(e) => change(e.target.value)}
+          >
+            <option value="all">All transport</option>
+            {modes.map((m) => (
+              <option key={m} value={m}>
+                {labels[m]}
+              </option>
+            ))}
+          </select>
+          <button
+            className="primary"
+            aria-label="Directions"
+            onClick={() => {
+              dismiss();
+              go(2);
+            }}
+          >
+            <Route />
+            <span>Directions</span>
+          </button>
+        </div>
+      )}
       <aside className={menu ? "open" : ""}>
         <nav>
           {pages.map((label, i) => {
@@ -331,6 +423,7 @@ export default function Dashboard() {
                 key={i}
                 aria-current={i === page ? "page" : undefined}
                 onClick={() => {
+                  dismiss();
                   go(i);
                   open(false);
                 }}
@@ -353,7 +446,7 @@ export default function Dashboard() {
         <div className="row heading">
           <h1>{page === 0 ? "City overview" : pages[page]}</h1>
           <span>
-            <Clock3 /> {clock} <small>IST · Simulation</small>
+            <Clock3 /> {clock} <small>IST</small>
           </span>
         </div>
         {page === 0 && (
@@ -362,12 +455,12 @@ export default function Dashboard() {
               <button
                 key={m}
                 className={"card " + m}
-                aria-pressed={filter === m}
-                onClick={() => change(filter === m ? "all" : m)}
+                aria-pressed={m === activeMode}
+                onClick={() => change(activeMode === m ? "all" : m)}
               >
                 <strong>{labels[m]}</strong>
                 <span>
-                  <b>{density}</b> active
+                  <b>{all.filter((v) => v.r.mode === m).length}</b> active
                 </span>
                 <img src={"/" + m + ".svg"} alt="" />
               </button>
@@ -381,44 +474,34 @@ export default function Dashboard() {
                 filter,
                 setFilter: change,
                 vehicles: visible,
-                selected: point ? "" : vehicle.id,
+                selected: vehicle?.id,
+                selectedStop: point,
+                dismiss,
                 choose,
-                stop: (p) => {
-                  stop(p);
-                  collapse(false);
-                },
+                stop: selectStop,
                 focus,
-                large: page === 1,
-                setLarge: (b) => go(+b),
               }}
             />
-            <button
-              className="mobile-detail"
-              aria-expanded={!collapsed}
-              onClick={() => collapse(!collapsed)}
-            >
-              {point?.name || vehicle.id} · {collapsed ? "Show" : "Hide"}{" "}
-              details <ChevronRight />
-            </button>
-            <Details
-              {...{
-                vehicle,
-                point,
-                plan,
-                close: () => stop(null),
-                vehicles: visible,
-                choose,
-                delay,
-              }}
-            />
+            {(vehicle || point) && (
+              <Details
+                {...{
+                  vehicle,
+                  point,
+                  inspect: selectStop,
+                  plan,
+                  close: dismiss,
+                  vehicles: vehicle?.r.key ? [vehicle] : visible,
+                  choose,
+                  delay,
+                }}
+              />
+            )}
           </div>
         ) : (
           <section className="panel sub">
             {(page === 2 || page === 4) && (
               <>
-                <h2>
-                  {page === 2 ? "Compare sample journeys" : "Journey emissions"}
-                </h2>
+                <h2>{page === 2 ? "Compare journeys" : "Journey emissions"}</h2>
                 <div className="fields">
                   {picker("From", from, start)}
                   <button
@@ -445,7 +528,9 @@ export default function Dashboard() {
                           <strong>
                             {legs
                               .map((l) =>
-                                l.mode === "walk" ? "Walk" : labels[l.mode],
+                                l.mode === "walk"
+                                  ? "Walk"
+                                  : l.line || labels[l.mode],
                               )
                               .join(" → ")}
                           </strong>
@@ -480,10 +565,9 @@ export default function Dashboard() {
                   })
                 )}
                 <p>
-                  Illustrative trips between selected stops. Road distances use
-                  1.25 × straight-line distance for access and direct rides.
-                  Allow four minutes per ride for pickup. Fares are sample
-                  estimates.
+                  Road distances use 1.25 × straight-line distance for access
+                  and direct rides. Allow four minutes per ride for pickup.
+                  Fares are estimates.
                 </p>
                 {page === 2 ? (
                   <button className="primary" onClick={() => go(4)}>
@@ -531,14 +615,15 @@ export default function Dashboard() {
                 </div>
                 <p>
                   Road travel takes {Math.round((delay - 1) * 100)}% longer than
-                  light traffic. Metro times are unaffected.
+                  light traffic. Metro times are unaffected. Vehicle locations
+                  and arrival times are simulated.
                 </p>
                 {all.map((v) => (
                   <button
                     className="row line"
                     key={v.id}
                     onClick={() => {
-                      change(v.r.mode);
+                      change(v.r.key || v.r.mode);
                       choose(v.id);
                       zoom({ ...v });
                       go(1);
@@ -554,88 +639,8 @@ export default function Dashboard() {
                 ))}
               </>
             )}
-            {page === 5 && (
-              <>
-                <h2>Saved on this device</h2>
-                <label className="row line">
-                  Dark theme
-                  <input
-                    type="checkbox"
-                    checked={dark}
-                    onChange={() => update({ dark: !dark })}
-                  />
-                </label>
-                <label className="row line">
-                  Vehicles per mode
-                  <select
-                    value={density}
-                    onChange={(e) => update({ density: +e.target.value })}
-                  >
-                    {[2, 4, 6].map((x) => (
-                      <option key={x}>{x}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="row line">
-                  Map filter
-                  <select
-                    value={filter}
-                    onChange={(e) => change(e.target.value)}
-                  >
-                    {["all", ...modes].map((x) => (
-                      <option key={x} value={x}>
-                        {labels[x] || "All"}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <p>
-                  NammaMove uses simulated data and approximate paths. This
-                  independent educational demo is unsuitable for travel
-                  decisions.
-                </p>
-                <button className="primary" onClick={() => set(defaults)}>
-                  Restore preferences
-                </button>
-              </>
-            )}
           </section>
         )}
-        <section className="controls panel">
-          <button className="primary" onClick={() => run(!running)}>
-            {running ? (
-              <Pause fill="currentColor" />
-            ) : (
-              <Play fill="currentColor" />
-            )}
-            {running ? "Pause" : "Play"}
-          </button>
-          <div className="speed">
-            {[1, 2, 5, 10].map((n) => (
-              <button
-                key={n}
-                aria-pressed={n === speed}
-                onClick={() => update({ speed: n })}
-              >
-                {n}×
-              </button>
-            ))}
-          </div>
-          <label>
-            <TrafficCone /> Traffic {condition}
-          </label>
-          <button onClick={reset}>
-            <RotateCcw /> Reset
-          </button>
-        </section>
-        <footer>
-          <span>
-            <Activity />
-            {all.length} vehicles · {passengers.toLocaleString("en-IN")}{" "}
-            passengers
-          </span>
-          Simulated data only
-        </footer>
       </main>
     </div>
   );

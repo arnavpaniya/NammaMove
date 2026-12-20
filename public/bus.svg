@@ -8,7 +8,7 @@
 <path fill="url(#silver)" d="M13 41Q12 20 34 18L108 10Q153 10 164 23L78 31Z"/>
 <path fill="#10253a" d="M19 67V38Q19 25 32 25L67 26Q78 27 78 40V70Q46 74 19 67"/>
 <path fill="url(#glass)" d="M23 63V42L74 43V67Z"/><path d="M52 43L35 65M63 43L46 65" stroke="white" stroke-width="5" opacity=".24"/>
-<text x="48" y="38" font-family="sans-serif" font-size="9" font-weight="bold" text-anchor="middle" fill="#ffdf72">V-335E</text>
+<text x="48" y="38" font-family="sans-serif" font-size="9" font-weight="bold" text-anchor="middle" fill="#ffdf72">BMTC</text>
 <rect x="85" y="34" width="13" height="49" rx="3" fill="url(#glass)"/><rect x="101" y="32.4" width="13" height="28" rx="3" fill="url(#glass)"/><rect x="117" y="30.8" width="13" height="27" rx="3" fill="url(#glass)"/><rect x="133" y="29.2" width="13" height="26" rx="3" fill="url(#glass)"/><rect x="149" y="27.6" width="13" height="41" rx="3" fill="url(#glass)"/>
 <path fill="white" d="M13 71L79 75L169 57V67L79 86L13 82Z"/>
 <path fill="#122b48" d="M20 78L41 84H56L75 80L71 92L23 89Z"/>
