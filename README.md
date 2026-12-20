@@ -2,9 +2,17 @@
 
 ### Smart Public Transport Tracking System for Bengaluru
 
-NammaMove is a proposed interactive EVS project website that brings BMTC buses, Namma Metro, auto-rickshaws and cabs into one city transport dashboard. It combines real Bengaluru geography, an animated transport simulation and a claymorphic interface to demonstrate how smarter journey planning can encourage sustainable urban mobility.
+NammaMove is an interactive EVS project website that brings BMTC buses, Namma Metro, auto-rickshaws and cabs into one city transport dashboard. It combines real Bengaluru geography, an animated transport simulation and a claymorphic interface to demonstrate how smarter journey planning can encourage sustainable urban mobility.
 
-**Project status:** Planning / prototype development. The features below describe the intended demo, not a completed or operational transit service.
+**Project status:** Runnable Next.js prototype. The roadmap below includes future work. All vehicle data is simulated.
+
+## Current demo
+
+Open the overview to follow 16 simulated vehicles. Choose a mode card to filter the map, select a marker for its next stop, or search for a stop or vehicle. Use Journeys and Eco impact to compare the same trip. Reset restores the demo fleet and pauses the clock at 08:00 IST. Reduced-motion users start paused.
+
+- The map covers a simplified Majestic–Indiranagar segment of the [Purple Line](https://english.bmrc.co.in/about-us/) and selected stops on a [V-335E variant towards Majestic](https://bengaluruconnect.com/bus/routes/v-335e-down-kempegowda-bus-station). These examples are separate from the candidate services below.
+- Metro geometry is approximate. Road paths in `src/roads.json` were generated with [OSRM](https://project-osrm.org/) using [OpenStreetMap data](https://www.openstreetmap.org/copyright) (ODbL). They illustrate driving routes between sample points. Stops and paths have not been verified against operator feeds. Trains reverse at the demo boundaries. Road vehicles restart their sample trips.
+- The planner compares direct road options and available single-corridor rides using the nearest modeled stops. It can add walking or auto connections. It does not calculate full-network transfers. Fares, congestion, passenger loads and emissions factors are teaching assumptions. See Eco impact for the calculations.
 
 ## Problem statement
 
@@ -110,61 +118,19 @@ Model Namma Metro using its real line colours, route geometry and complete order
 - Label unverified or simplified segments as illustrative; do not show under-construction segments as operational.
 - Show train and bus progress using synthetic telemetry, not as official live location data.
 
-## Proposed technology stack
+## Next.js project structure
 
-| Technology | Role |
+The Next.js App Router serves a single dashboard. The browser loads the interactive dashboard client-side because Leaflet needs the DOM. The app uses React Leaflet, Outfit, CSS variables, local storage and native progress bars. Map tiles require an internet connection.
+
+| Path | Purpose |
 | --- | --- |
-| React + Vite | Frontend and development environment |
-| Tailwind CSS | Responsive styling and claymorphism design tokens |
-| Leaflet / React Leaflet | Map, routes, stops and interactive markers |
-| OpenStreetMap | Geographic basemap with visible attribution |
-| JavaScript | Simulation, route interpolation and demo calculations |
-| Recharts | Dashboard and environmental impact charts |
-| Local storage | Optional saved preferences on the user's browser |
-
-The first version is frontend-only. It does not require paid APIs, real GPS hardware, account registration, or payment processing. An internet connection is needed for online map tiles unless a permitted offline map source is added.
-
-## Proposed project structure
-
-```text
-namma-move/
-  README.md
-  package.json
-  index.html
-  public/
-    assets/
-      vehicles/
-      icons/
-  src/
-    components/
-      navigation/
-      dashboard/
-      map/
-      transport/
-      planner/
-    pages/
-      Overview.jsx
-      LiveMap.jsx
-      JourneyPlanner.jsx
-      TrafficMonitor.jsx
-      EcoImpact.jsx
-    data/
-      routes.js
-      stops.js
-      vehicles.js
-    hooks/
-      useSimulation.js
-    utils/
-      routing.js
-      estimates.js
-      emissions.js
-    styles/
-      theme.css
-    App.jsx
-    main.jsx
-```
-
-The structure is proposed and may be refined during implementation.
+| `src/app/` | App Router page, layout and responsive styles |
+| `src/Dashboard.jsx` | Navigation, simulation controls, preferences and journey views |
+| `src/CityMap.jsx` | OpenStreetMap tiles, interactive routes and markers |
+| `src/network.js` | Fleet, route interpolation, trip and emissions calculations |
+| `src/roads.json` | Sample road paths |
+| `public/` | Original SVG vehicle and city illustrations |
+| `src/network.test.js`, `scripts/check.mjs` | Model tests and Chrome smoke checks |
 
 ## Simulation and data model
 
@@ -205,26 +171,29 @@ Use documented, mode-specific assumptions and consistent units. Explain occupanc
 
 - [x] Agree on the project concept and Bengaluru focus.
 - [x] Choose a name, dashboard style and proposed feature set.
-- [ ] Initialize the React application and design system.
-- [ ] Build the responsive dashboard and navigation.
-- [ ] Integrate the Bengaluru map and curate sample route and station data.
-- [ ] Create original vehicle illustrations and transport markers.
-- [ ] Implement vehicle movement, tracking and simulation controls.
-- [ ] Implement the multimodal journey planner and traffic demonstrator.
-- [ ] Add environmental calculations with documented assumptions.
-- [ ] Test functionality, accessibility, responsiveness and error states.
+- [x] Initialize the Next.js application and design system.
+- [x] Build the responsive dashboard and navigation.
+- [x] Integrate the Bengaluru map and curate sample route and station data.
+- [x] Create original vehicle illustrations and transport markers.
+- [x] Implement vehicle movement, tracking and simulation controls.
+- [x] Implement the multimodal journey planner and traffic demonstrator.
+- [x] Add environmental calculations with documented assumptions.
+- [ ] Verify precise station and road geometry and add more corridors.
+- [ ] Complete testing of functionality, accessibility, responsiveness and error states.
 - [ ] Prepare the final demo and deployment.
 
 ## Running the project
 
-Once the source and package configuration have been implemented, the intended local workflow will be:
+Use Node.js 24 and npm. From the project root run
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
-Use the local development URL printed by Vite. The planned production command is `npm run build`. These commands are not yet runnable because the application has not been scaffolded.
+Visit [localhost:3000](http://localhost:3000) or the URL printed by Next.js. Run `npm test` for model tests. With the development server on port 3000 and Google Chrome installed, run `node scripts/check.mjs` for browser checks.
+
+Use `npm run build` to compile the production app. Stop the development server before running `npm start` on the same port.
 
 ## Reference sources and attribution
 

@@ -1,0 +1,24 @@
+{
+  "name": "namma-move",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "test": "node --test",
+    "start": "next start"
+  },
+  "dependencies": {
+    "@fontsource-variable/outfit": "^5.3.1",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^1.94.0",
+    "next": "^16.5.3",
+    "react": "19.2",
+    "react-dom": "19.2",
+    "react-leaflet": "^5.0.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3"
+  }
+}

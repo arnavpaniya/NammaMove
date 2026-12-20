@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 164">
+<defs>
+<g id="tower"><path fill="#96bca1" d="M-13 0V-24H13V0"/><path fill="#477f68" d="M-15-25Q-15-36 0-41Q15-36 15-25ZM-2-42L0-50L2-42Z"/><path stroke="#fff9d8" stroke-width="3" d="M-9-20V-4M-3-20V-4M3-20V-4M9-20V-4"/></g>
+<g id="tree"><ellipse cy="-15" rx="13" ry="23" fill="#71ae86"/><path stroke="#376e55" stroke-width="2" d="M0 15V-25M0-6L7-16M0-12L-6-18"/></g>
+</defs>
+<circle fill="#ffdb83" cx="161" cy="62" r="33"/>
+<path fill="#d5e8cc" d="M0 130V94H19V75H32V90H52V65H65V95H150V76H178V86H195V54H209V99H233V116Z"/>
+<g transform="translate(113 92)"><use href="#tower" transform="scale(1.36)"/><use href="#tower" x="-58" y="6"/><use href="#tower" x="58" y="6"/>
+<path fill="#62957b" d="M-76 1H76V41H-76Z"/><path stroke="#f9f7da" stroke-width="27" stroke-dasharray="4 5" d="M-71 22H71"/>
+<path fill="#b4cfaa" d="M-29 42V4L0-8L29 4V42Z"/><path stroke="#42775e" stroke-width="26" stroke-dasharray="6 5" d="M-24 22H24"/></g>
+<use href="#tree" x="27" y="121"/><use href="#tree" x="206" y="109"/>
+<path fill="#99cfa3" d="M0 109Q35 106 81 136Q161 143 240 101V164H0Z"/><path fill="#4c956c" d="M0 134Q35 116 130 153Q212 115 240 132V164H0Z"/>
+</svg>
