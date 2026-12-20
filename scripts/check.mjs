@@ -79,6 +79,10 @@ try {
   assert.equal(await p.locator(".routeStops li").count(), 28);
   await p.locator(".routeStops li").first().getByRole("button").click();
   await p.locator(".details h3").filter({ hasText: "BMSIT" }).waitFor();
+  assert.equal(await p.locator(".arrival").count(), 10);
+  await p.locator(".arrival").filter({ hasText: "500-D" }).first().click();
+  await checkRoute(51);
+
   await p.locator(".card.metro").click();
   assert.equal(await p.locator(".details").count(), 0);
   assert.equal(await p.locator(".vehicle").count(), 16);
@@ -93,6 +97,12 @@ try {
   }
   await p.locator('.vehicle[title="PURPLE-103"]').click();
   await p.getByText("PURPLE-103", { exact: true }).waitFor();
+  await p.locator(".routeStops button").filter({ hasText: "Majestic" }).click();
+  assert.equal(await p.locator(".arrival").count(), 8);
+  assert.match(await p.locator(".arrivalBoard").innerText(), /\d\d:\d\d/);
+  await p.screenshot({ path: "/tmp/namma-arrivals.png" });
+  await p.locator(".arrival").filter({ hasText: "Green Line" }).first().click();
+  await checkRoute(32);
   await p.locator(".trip").click();
   await p.getByText("Compare emissions").click();
   await p.getByText("How we estimate impact").waitFor();
@@ -135,7 +145,11 @@ try {
   await checkRoute(51);
   await p.waitForTimeout(1100);
   await p.screenshot({ path: "/tmp/nm-selected-phone.png" });
-  await p.getByLabel("Close vehicle details").tap();
+  await p.locator(".terminalStop").first().tap();
+  await p.locator(".arrival").first().waitFor();
+  assert.equal(await p.locator(".arrival").count(), 10);
+  await p.screenshot({ path: "/tmp/namma-arrivals-mobile.png" });
+  await p.getByLabel("Close stop").tap();
   assert.equal(await p.locator(".details").count(), 0);
   assert.deepEqual(errors, []);
 } finally {

@@ -1196,3 +1196,49 @@ select {
 .stationLabel.leaflet-tooltip:before {
   display: none;
 }
+.arrivalBoard .row {
+  padding: 4px 0 10px;
+}
+.arrival {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  text-align: left;
+  padding: 13px 2px;
+  line-height: 1.4;
+  font-weight: 400;
+}
+.arrival strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 650;
+}
+.arrival i {
+  width: 11px;
+  height: 11px;
+}
+.arrival > div:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+.arrival b {
+  display: block;
+  color: var(--green);
+  font-size: 17px;
+}
+.arrival small {
+  font-variant-numeric: tabular-nums;
+}
+.details:has(.arrivalBoard) {
+  overscroll-behavior: contain;
+}
+.details:has(.arrivalBoard) > .row:first-child {
+  position: sticky;
+  top: -20px;
+  z-index: 1;
+  background: var(--panel);
+}

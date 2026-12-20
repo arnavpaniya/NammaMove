@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buses,
+  upcomingVisits,
   fleet,
   locate,
   places,
@@ -121,4 +122,56 @@ test("campus variants follow published directions and appear in the planner", ()
     campus.find((r) => r.title === "285-M" && r.names[0].startsWith("BMSIT"))
       .length < 25,
   );
+});
+test("BMSIT lists campus arrivals and departures across all five directional paths", () => {
+  const point = places.find((p) => p.name.startsWith("BMSIT"));
+  const vehicles = fleet.filter((v) => v.batch < 4).map((v) => locate(v, 0));
+  const rows = upcomingVisits(point, vehicles, 1.3);
+  assert.equal(rows.length, 10);
+  assert.equal(rows.filter((x) => x.departure).length, 6);
+  assert.ok(rows.every((x, i) => !i || x.seconds >= rows[i - 1].seconds));
+  assert.equal(new Set(rows.map((x) => x.vehicle.id)).size, 10);
+  assert.deepEqual(
+    new Set(rows.map((x) => x.vehicle.r.title)),
+    new Set(["285", "285-M", "500-D"]),
+  );
+});
+test("bus estimates include intermediate travel and dwell, and respect platform and traffic", () => {
+  const r = buses.find(
+    (b) => b.title === "285" && b.names[0].startsWith("BMSIT"),
+  );
+  const v = locate({ r, offset: 0, reverse: false }, 0);
+  const point = places.find((p) => p.r === r && p.i === 2);
+  const opposite = places.find(
+    (p) =>
+      p.name === point.name &&
+      p.r.mode === "bus" &&
+      p.r.ids[p.i] !== point.r.ids[point.i],
+  );
+  const [row] = upcomingVisits(point, [v], 1.85);
+  assert.ok(
+    Math.abs(
+      row.seconds -
+        (v.seconds + 18 + (r.legs[1].length * 3600) / r.speed) * 1.85,
+    ) < 0.001,
+  );
+  assert.deepEqual(upcomingVisits(opposite, [v], 1), []);
+});
+test("metro interchanges combine both lines with at-stop and return timings", () => {
+  const v = fleet.filter((x) => x.batch < 4).map((x) => locate(x, 0));
+  const point = station("Majestic");
+  const rows = upcomingVisits(point, v, 1);
+  assert.deepEqual(rows, upcomingVisits(point, v, 1.85));
+  assert.equal(rows.length, 8);
+  assert.deepEqual(
+    new Set(rows.map((x) => x.vehicle.r.key)),
+    new Set(["purple", "green"]),
+  );
+  const train = { r: routes.purple, offset: 0, reverse: false };
+  const first = locate(train, 0);
+  const atStop = locate(train, first.seconds + 5);
+  const visit = (p) => upcomingVisits(p, [atStop], 1)[0];
+  assert.equal(visit(station(first.next)).seconds, 0);
+  assert.ok(visit(station("Challaghatta")).nextRun);
+  assert.equal(visit(station("Challaghatta")).destination, "Challaghatta");
 });

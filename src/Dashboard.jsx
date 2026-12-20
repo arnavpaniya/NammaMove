@@ -22,7 +22,7 @@ import {
   colors,
   places,
   fleet,
-  lines,
+  upcomingVisits,
   buses,
   matches,
   traffic,
@@ -46,6 +46,60 @@ const stopOptions = places.map((p, i) => (
   </option>
 ));
 const duration = (s) => Math.ceil(s / 60) + " min";
+const arrivalClock = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+function ArrivalBoard({ point, vehicles, delay, choose }) {
+  const visits = upcomingVisits(point, vehicles, delay);
+  const now = Date.now();
+  return (
+    <div className="arrivalBoard">
+      <div className="row">
+        <strong>Upcoming services</strong>
+        <small>Estimated · IST</small>
+      </div>
+      {!visits.length && <p>No upcoming services at this stop.</p>}
+      {visits.map(({ vehicle, seconds, destination, nextRun, departure }) => {
+        const { r, id } = vehicle;
+        const label = r.mode === "bus" ? "BMTC " + r.title : r.title;
+        return (
+          <button className="arrival" key={id} onClick={() => choose(id)}>
+            <div>
+              <strong>
+                <i style={{ background: r.color || colors.bus }} />
+                {label}
+              </strong>
+              <div>
+                {departure ? "Departs for " : "To "}
+                {destination}
+              </div>
+              <small>
+                {id}
+                {nextRun && !departure
+                  ? r.mode === "metro"
+                    ? " · Return trip"
+                    : " · Next run"
+                  : ""}
+              </small>
+            </div>
+            <div>
+              <b>
+                {seconds === 0
+                  ? "At stop"
+                  : seconds < 60
+                    ? "<1 min"
+                    : duration(seconds)}
+              </b>
+              <small>{arrivalClock.format(now + seconds * 1000)}</small>
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 function Details({
   vehicle: v,
   point,
@@ -57,10 +111,6 @@ function Details({
   inspect,
 }) {
   if (point) {
-    const serves = (x) =>
-      point.r.mode === "bus"
-        ? x.r.mode === "bus" && x.r.ids[x.nextIndex] === point.r.ids[point.i]
-        : x.r.mode === point.r.mode && x.next === point.name;
     return (
       <section className="panel details">
         <div className="row">
@@ -75,24 +125,11 @@ function Details({
           </button>
         )}
         <h3>{point.name}</h3>
-        {point.r.mode === "metro"
-          ? lines
-              .filter((r) => r.names.includes(point.name))
-              .map((r) => (
-                <span key={r.key}>
-                  <i style={{ background: r.color }} />
-                  {r.title}
-                </span>
-              ))
-          : point.r.description || point.r.title}
-        <p>Approaching vehicles</p>
-        {vehicles.filter(serves).map((x) => (
-          <button className="row line" key={x.id} onClick={() => choose(x.id)}>
-            {x.id}
-            <b>{duration(x.seconds * (x.r.mode === "metro" ? 1 : delay))}</b>
-          </button>
-        ))}
-        {!vehicles.some(serves) && <p>No vehicle on the preceding segment.</p>}
+        {point.r.key ? (
+          <ArrivalBoard {...{ point, vehicles, delay, choose }} />
+        ) : (
+          <p>{point.r.title} pickup point</p>
+        )}
         <button className="primary" onClick={() => plan(point)}>
           Plan trip here <ArrowRight />
         </button>
@@ -223,7 +260,7 @@ export default function Dashboard() {
     .filter((v) => v.batch < 4)
     .map((v) => locate(v, v.r.mode === "metro" ? time.rail : time.road));
   const visible = all.filter((v) => matches(v.r, filter));
-  const vehicle = visible.find((v) => v.id === id);
+  const vehicle = all.find((v) => v.id === id);
   const activeMode = filter === "all" ? "all" : visible[0].r.mode;
   function choose(key) {
     select(key);
@@ -473,7 +510,7 @@ export default function Dashboard() {
               {...{
                 filter,
                 setFilter: change,
-                vehicles: visible,
+                vehicles: vehicle?.r.key ? [vehicle] : visible,
                 selected: vehicle?.id,
                 selectedStop: point,
                 dismiss,
@@ -484,13 +521,14 @@ export default function Dashboard() {
             />
             {(vehicle || point) && (
               <Details
+                key={point ? point.r.title + point.i : vehicle.id}
                 {...{
                   vehicle,
                   point,
                   inspect: selectStop,
                   plan,
                   close: dismiss,
-                  vehicles: vehicle?.r.key ? [vehicle] : visible,
+                  vehicles: all,
                   choose,
                   delay,
                 }}

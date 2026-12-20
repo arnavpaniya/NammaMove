@@ -126,10 +126,10 @@ export const fleet = [0.48, 0.82, 0.17, 0.66, 0.97, 0.33].flatMap((offset, i) =>
     }),
 );
 export const traffic = { Light: 1, Moderate: 1.3, Heavy: 1.85 };
+const dwell = 18;
 export function locate(v, time) {
   const { r } = v;
-  const dwell = 18,
-    travel = (r.length / r.speed) * 3600,
+  const travel = (r.length / r.speed) * 3600,
     cycle = travel + dwell * r.legs.length;
   const elapsed = time + v.offset * cycle;
   const reverse =
@@ -158,12 +158,70 @@ export function locate(v, time) {
         next: r.names[i + Number(!reverse)],
         end: r.names[reverse ? 0 : r.names.length - 1],
         seconds: Math.max(0, duration - t),
+        untilDeparture: duration + dwell - t,
         progress: (j + f) / r.legs.length,
       };
     }
     t -= duration + dwell;
   }
 }
+// Find the next visit of each vehicle, including the remaining dwell at its current stop.
+// Bus stop IDs distinguish opposite platforms. Metro interchanges share station names.
+export function upcomingVisits(point, vehicles, delay) {
+  const mode = point.r.mode;
+  const visits = [];
+  for (const v of vehicles) {
+    const { r } = v;
+    if (r.mode !== mode) continue;
+    const serves = (i) =>
+      mode === "bus"
+        ? r.ids[i] === point.r.ids[point.i]
+        : r.names[i] === point.name;
+    const add = (seconds, reverse, nextRun, departure = false) => {
+      visits.push({
+        vehicle: v,
+        seconds: seconds * (mode === "metro" ? 1 : delay),
+        destination: r.names[reverse ? 0 : r.names.length - 1],
+        nextRun,
+        departure,
+      });
+    };
+    if (serves(v.nextIndex)) {
+      add(v.seconds, v.reverse, false);
+      continue;
+    }
+    let seconds = v.untilDeparture,
+      index = v.nextIndex,
+      reverse = v.reverse;
+    // Trains turn around at the terminal. Buses restart their assigned one-way trip.
+    for (let run = 0; run < 2; run++) {
+      if (run) {
+        if (mode === "metro") reverse = !reverse;
+        else {
+          index = 0;
+          if (serves(index)) {
+            add(seconds, false, true, true);
+            break;
+          }
+        }
+      }
+      const terminal = reverse ? 0 : r.names.length - 1;
+      while (index !== terminal) {
+        const leg = r.legs[reverse ? index - 1 : index];
+        seconds += (3600 * leg.length) / r.speed;
+        index += reverse ? -1 : 1;
+        if (serves(index)) break;
+        seconds += dwell;
+      }
+      if (serves(index)) {
+        add(seconds, reverse, Boolean(run));
+        break;
+      }
+    }
+  }
+  return visits.sort((a, b) => a.seconds - b.seconds);
+}
+
 // Hypothetical kg CO2e per passenger-km, fixed typical loads.
 export const factors = {
   bus: 0.04,

@@ -14,6 +14,12 @@ The full-window Live map opens with 70 simulated vehicles by default. From All t
 - `src/metro.json` contains ordered stations and paths split at station coordinates from the [India_GTFS Bengaluru Metro archive](https://github.com/reclaimchennai/India_GTFS/tree/main/karnataka) by [India Metro](https://metro.reclaim.city/). Auto and cab paths in `src/roads.json` were generated with [OSRM](https://project-osrm.org/). The geographic data files derive from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) and are available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Geometry is approximate. Trains reverse at the line ends. Road vehicles restart their trips.
 - The planner uses the nearest modeled stops. It supports metro transfers at Majestic, RV Road and Jayadeva Hospital and adds walking or auto connections. Fares, congestion, passenger loads and emissions factors are teaching assumptions. See Eco impact for the calculations.
 
+## Stop and station arrivals
+
+Select a stop on the map or from an ordered route list. The board shows each modeled vehicle’s next visit in time order, with its route or line, destination, countdown and estimated IST time. The list uses the whole fleet even when a different route is highlighted. Tap a service to follow it.
+
+Bus visits match the GTFS stop ID to distinguish platforms. Metro interchanges combine all lines at the station. Estimates include intervening travel, dwell time and the current traffic multiplier for buses. Departures from the start of a bus route and later runs are labeled separately. Times reflect the simulation and are independent of operator timetables.
+
 ## BMTC coverage
 
 The [India_GTFS Bengaluru bus archive](https://github.com/reclaimchennai/India_GTFS/tree/main/karnataka) combines [Vonter BMTC](https://github.com/Vonter/bmtc-gtfs) and BMTC app data. This selection in `src/bmtc.json` is adapted under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The snapshot contains 23 directional paths and 710 distinct stop IDs. Each direction uses a representative trip from the most frequent shape for that variant, split by GTFS stop distances. Nine segments were shortened to remove apparent geometry loops. The paths are approximate and the moving fleet does not follow published schedules.

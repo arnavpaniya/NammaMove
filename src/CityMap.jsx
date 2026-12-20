@@ -361,7 +361,9 @@ const SelectedRoute = memo(function SelectedRoute({
           interactive: false,
         }}
       />
-      {stops.map((p, i) => {
+      {/* Draw endpoints last so dense stop clusters cannot cover their tap targets. */}
+      {[...stops.slice(1, -1), stops[0], stops.at(-1)].map((p) => {
+        const i = p.i;
         const terminal = i === 0 || i === stops.length - 1;
         const label = terminal || selectedStop === p || zoom >= 16;
         return (
@@ -371,7 +373,7 @@ const SelectedRoute = memo(function SelectedRoute({
             radius={terminal || selectedStop === p ? 7 : zoom >= 14 ? 5 : 3.5}
             bubblingMouseEvents={false}
             pathOptions={{
-              className: "routeStop",
+              className: terminal ? "routeStop terminalStop" : "routeStop",
               color,
               weight: terminal ? 4 : 2,
               fillColor: "white",
@@ -382,6 +384,9 @@ const SelectedRoute = memo(function SelectedRoute({
             <Tooltip
               key={String(label)}
               permanent={label}
+              interactive={terminal}
+              bubblingMouseEvents={false}
+              eventHandlers={{ click: () => stop(p) }}
               direction={
                 terminal
                   ? p.point[1] < midpoint.lng
