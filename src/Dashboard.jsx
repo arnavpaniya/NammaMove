@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   LayoutGrid,
-  Map,
+  Map as MapIcon,
   Route,
   TrafficCone,
   Leaf,
@@ -17,9 +17,9 @@ import {
   ChevronRight,
 } from "lucide-react";
 import {
-  modes,
-  labels,
-  colors,
+  busColor,
+  campusStop,
+  localStops,
   places,
   fleet,
   upcomingVisits,
@@ -28,23 +28,25 @@ import {
   traffic,
   locate,
   journeys,
-  factors,
+  emissionsPerKm,
 } from "./network";
 import CityMap from "./CityMap";
 const pages = ["Overview", "Live map", "Journeys", "Traffic", "Eco impact"];
-const nav = [LayoutGrid, Map, Route, TrafficCone, Leaf];
-const majestic = places.findIndex(
-  (p) => p.r.key === "purple" && p.name === "Majestic",
-);
-const indiranagar = places.findIndex(
-  (p) => p.r.key === "purple" && p.name === "Indiranagar",
-);
-const stopOptions = places.map((p, i) => (
-  <option key={i} value={i}>
-    {p.name} · {p.r.title}
-    {p.r.mode === "bus" ? " → " + p.r.names.at(-1) : ""}
-  </option>
-));
+const nav = [LayoutGrid, MapIcon, Route, TrafficCone, Leaf];
+const campus = places.indexOf(campusStop);
+const majestic = places.findIndex((p) => p.name.includes("Majestic"));
+const searchStops = [...new Set([...localStops, ...places])];
+const stopByName = new Map();
+places.forEach((p, i) => {
+  if (!stopByName.has(p.name)) stopByName.set(p.name, i);
+});
+const stopOptions = [...stopByName]
+  .sort(([a], [b]) => a.localeCompare(b))
+  .map(([name, i]) => (
+    <option key={i} value={i}>
+      {name}
+    </option>
+  ));
 const duration = (s) => Math.ceil(s / 60) + " min";
 const arrivalClock = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Kolkata",
@@ -63,12 +65,12 @@ function ArrivalBoard({ point, vehicles, delay, choose }) {
       {!visits.length && <p>No upcoming services at this stop.</p>}
       {visits.map(({ vehicle, seconds, destination, nextRun, departure }) => {
         const { r, id } = vehicle;
-        const label = r.mode === "bus" ? "BMTC " + r.title : r.title;
+        const label = "BMTC " + r.title;
         return (
           <button className="arrival" key={id} onClick={() => choose(id)}>
             <div>
               <strong>
-                <i style={{ background: r.color || colors.bus }} />
+                <i style={{ background: busColor }} />
                 {label}
               </strong>
               <div>
@@ -77,11 +79,7 @@ function ArrivalBoard({ point, vehicles, delay, choose }) {
               </div>
               <small>
                 {id}
-                {nextRun && !departure
-                  ? r.mode === "metro"
-                    ? " · Return trip"
-                    : " · Next run"
-                  : ""}
+                {nextRun && !departure ? " · Next run" : ""}
               </small>
             </div>
             <div>
@@ -125,11 +123,7 @@ function Details({
           </button>
         )}
         <h3>{point.name}</h3>
-        {point.r.key ? (
-          <ArrivalBoard {...{ point, vehicles, delay, choose }} />
-        ) : (
-          <p>{point.r.title} pickup point</p>
-        )}
+        <ArrivalBoard {...{ point, vehicles, delay, choose }} />
         <button className="primary" onClick={() => plan(point)}>
           Plan trip here <ArrowRight />
         </button>
@@ -138,12 +132,9 @@ function Details({
   }
   const { r, id, load } = v;
   return (
-    <section
-      className="panel details"
-      style={{ "--accent": r.color || colors[r.mode] }}
-    >
+    <section className="panel details" style={{ "--accent": busColor }}>
       <div className="row">
-        <h2>Vehicle details</h2>
+        <h2>Bus details</h2>
         <span className="status">
           <i />
           {v.seconds ? "Moving" : "At stop"}
@@ -152,21 +143,11 @@ function Details({
           <X />
         </button>
       </div>
-      <div
-        className={"scene " + r.mode}
-        style={
-          r.color
-            ? { "--tint": "color-mix(in srgb, " + r.color + " 26%, white)" }
-            : undefined
-        }
-      >
-        <img src={"/" + r.mode + ".svg#" + (r.key || r.mode)} alt="" />
+      <div className="scene bus">
+        <img src="/bus.svg" alt="" />
       </div>
       <div className="row">
-        <h3>
-          {r.mode === "bus" ? "BMTC " : ""}
-          {r.title}
-        </h3>
+        <h3>BMTC {r.title}</h3>
         <small>{id}</small>
       </div>
       <p className="direction">Towards {v.end}</p>
@@ -178,7 +159,7 @@ function Details({
           <ol>
             {places
               .filter((p) => p.r === r)
-              .sort((a, b) => (v.reverse ? b.i - a.i : a.i - b.i))
+
               .map((p) => (
                 <li
                   key={p.i}
@@ -201,9 +182,7 @@ function Details({
         </div>
         <b>
           <Clock3 size={15} />
-          {v.seconds
-            ? duration(v.seconds * (r.mode === "metro" ? 1 : delay))
-            : "Arrived"}
+          {v.seconds ? duration(v.seconds * delay) : "Arrived"}
         </b>
       </div>
       <div className="row">
@@ -227,7 +206,7 @@ function Details({
   );
 }
 export default function Dashboard() {
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState("area");
   const [conditionName, setCondition] = useState("Moderate");
   const [page, go] = useState(1),
     [menu, open] = useState(false),
@@ -236,32 +215,27 @@ export default function Dashboard() {
   const [running] = useState(
     !matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
-  const [time, tick] = useState({ rail: 0, road: 0 }),
+  const [time, tick] = useState(0),
     [id, select] = useState(null),
     [point, stop] = useState(null),
     [focus, zoom] = useState(null);
 
-  const [from, start] = useState(majestic),
-    [to, end] = useState(indiranagar);
+  const [from, start] = useState(campus),
+    [to, end] = useState(majestic);
   const delay = traffic[conditionName];
   useEffect(() => {
     if (!running) return;
-    const timer = setInterval(
-      () =>
-        tick((t) => ({
-          rail: t.rail + 0.2,
-          road: t.road + 0.2 / delay,
-        })),
-      200,
-    );
+    const timer = setInterval(() => tick((t) => t + 0.2 / delay), 200);
     return () => clearInterval(timer);
   }, [running, delay]);
-  const all = fleet
-    .filter((v) => v.batch < 4)
-    .map((v) => locate(v, v.r.mode === "metro" ? time.rail : time.road));
+  const all = fleet.map((v) => locate(v, time));
+  const query = q
+    .trim()
+    .toLowerCase()
+    .replace(/bmsit\s*(?:&|and)\s*m/g, "bmsit");
   const visible = all.filter((v) => matches(v.r, filter));
   const vehicle = all.find((v) => v.id === id);
-  const activeMode = filter === "all" ? "all" : visible[0].r.mode;
+
   function choose(key) {
     select(key);
     stop(null);
@@ -285,8 +259,8 @@ export default function Dashboard() {
     choose(null);
   }
   function plan(p) {
-    const n = places.indexOf(p);
-    if (from === n) start(n === majestic ? indiranagar : majestic);
+    const n = stopByName.get(p.name);
+    if (from === n) start(n === majestic ? campus : majestic);
     end(n);
     go(2);
   }
@@ -357,7 +331,7 @@ export default function Dashboard() {
         >
           <Search />
           <input
-            placeholder="Search stops, routes or vehicles"
+            placeholder="Search stops, routes or buses"
             aria-label="Search"
             value={q}
             onFocus={() => results(true)}
@@ -373,13 +347,22 @@ export default function Dashboard() {
           />
           {show && (
             <div className="results panel">
+              {(!query || "bmsit".includes(query)) && (
+                <button
+                  onClick={() => {
+                    change("area");
+                    go(1);
+                    stop(campusStop);
+                    results(false);
+                    search("");
+                  }}
+                >
+                  <MapPin /> BMSIT&amp;M · Campus arrivals
+                </button>
+              )}
               {q.trim() &&
                 buses
-                  .filter((r) =>
-                    r.description
-                      .toLowerCase()
-                      .includes(q.trim().toLowerCase()),
-                  )
+                  .filter((r) => r.description.toLowerCase().includes(query))
                   .map((r) => (
                     <button
                       key={r.key}
@@ -394,19 +377,19 @@ export default function Dashboard() {
                       {r.description}
                     </button>
                   ))}
-              {[...places, ...all]
+              {[...searchStops, ...all]
                 .filter((x) =>
-                  [x.name, x.id, x.r.title, labels[x.r.mode]]
+                  [x.name, x.id, x.r.title, "BMTC"]
                     .join(" ")
                     .toLowerCase()
-                    .includes(q.trim().toLowerCase()),
+                    .includes(query),
                 )
                 .slice(0, 60)
                 .map((x, i) => (
                   <button
                     key={i}
                     onClick={() => {
-                      change(x.r.key || x.r.mode);
+                      change(x.r.key);
                       if (x.id) choose(x.id);
                       else stop(x);
                       zoom({ ...x });
@@ -415,8 +398,7 @@ export default function Dashboard() {
                       search("");
                     }}
                   >
-                    {x.name || x.id} · {x.r.title}
-                    {x.r.mode === "bus" ? " → " + x.r.names.at(-1) : ""}
+                    {x.name || x.id} · {x.r.title}→ {x.r.names.at(-1)}
                   </button>
                 ))}
               <small>No matches</small>
@@ -426,18 +408,6 @@ export default function Dashboard() {
       </header>
       {page === 1 && (
         <div className="mapActions">
-          <select
-            aria-label="Transport mode"
-            value={activeMode}
-            onChange={(e) => change(e.target.value)}
-          >
-            <option value="all">All transport</option>
-            {modes.map((m) => (
-              <option key={m} value={m}>
-                {labels[m]}
-              </option>
-            ))}
-          </select>
           <button
             className="primary"
             aria-label="Directions"
@@ -481,25 +451,28 @@ export default function Dashboard() {
       </aside>
       <main className={page === 1 ? "large" : ""}>
         <div className="row heading">
-          <h1>{page === 0 ? "City overview" : pages[page]}</h1>
+          <h1>{page === 0 ? "BMTC overview" : pages[page]}</h1>
           <span>
             <Clock3 /> {clock} <small>IST</small>
           </span>
         </div>
         {page === 0 && (
           <div className="cards">
-            {modes.map((m) => (
+            {[
+              ["area", "BMSIT&M area"],
+              ["campus", "Campus buses"],
+            ].map(([key, label]) => (
               <button
-                key={m}
-                className={"card " + m}
-                aria-pressed={m === activeMode}
-                onClick={() => change(activeMode === m ? "all" : m)}
+                key={key}
+                className="card bus"
+                aria-pressed={filter === key}
+                onClick={() => change(key)}
               >
-                <strong>{labels[m]}</strong>
+                <strong>{label}</strong>
                 <span>
-                  <b>{all.filter((v) => v.r.mode === m).length}</b> active
+                  <b>{all.filter((v) => matches(v.r, key)).length}</b> active
                 </span>
-                <img src={"/" + m + ".svg"} alt="" />
+                <img src="/bus.svg" alt="" />
               </button>
             ))}
           </div>
@@ -555,57 +528,41 @@ export default function Dashboard() {
                 </div>
                 {places[from].name === places[to].name ? (
                   <p>Choose two different places.</p>
+                ) : !options.length ? (
+                  <p>
+                    No direct bus or single transfer connects these stops in the
+                    current network.
+                  </p>
                 ) : (
-                  options.map(({ legs, minutes, cost, co2 }, i) => {
-                    const baseline = options.find(
-                      (x) => x.legs[0].mode === "cab",
-                    ).co2;
-                    return (
-                      <div className="result" key={i}>
-                        <div>
-                          <strong>
-                            {legs
-                              .map((l) =>
-                                l.mode === "walk"
-                                  ? "Walk"
-                                  : l.line || labels[l.mode],
-                              )
-                              .join(" → ")}
-                          </strong>
-                          <small>
-                            {legs
-                              .map(
-                                (l) =>
-                                  (l.via || l.mode) +
-                                  " (" +
-                                  l.distance.toFixed(1) +
-                                  " km)",
-                              )
-                              .join(" · ")}
+                  options.map(({ legs, minutes, cost, co2 }, i) => (
+                    <div className="result" key={i}>
+                      <div>
+                        <strong>{legs.map((l) => l.line).join(" → ")}</strong>
+                        {legs.map((l) => (
+                          <small key={l.line}>
+                            {l.via} ({l.distance.toFixed(1)} km)
                           </small>
-                        </div>
-                        <b>{minutes} min</b>
-                        <b>₹{cost}</b>
-                        <span>{legs.length - 1} transfers</span>
-                        <b>{co2.toFixed(2)} kg CO₂e</b>
-                        {page === 4 && (
-                          <div className="bar">
-                            <progress
-                              max={Math.max(...options.map((x) => x.co2))}
-                              value={co2}
-                            />
-                            {Math.abs(baseline - co2).toFixed(2)} kg{" "}
-                            {co2 > baseline ? "more" : "less"} than cab
-                          </div>
-                        )}
+                        ))}
                       </div>
-                    );
-                  })
+                      <b>{minutes} min</b>
+                      <b>₹{cost}</b>
+                      <span>{legs.length === 1 ? "Direct" : "1 transfer"}</span>
+                      <b>{co2.toFixed(2)} kg CO₂e</b>
+                      {page === 4 && (
+                        <div className="bar">
+                          <progress
+                            aria-label="Bus emissions"
+                            max={Math.max(...options.map((x) => x.co2))}
+                            value={co2}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  ))
                 )}
                 <p>
-                  Road distances use 1.25 × straight-line distance for access
-                  and direct rides. Allow four minutes per ride for pickup.
-                  Fares are estimates.
+                  Trips include four minutes of waiting per bus. Fares and
+                  travel times are estimates.
                 </p>
                 {page === 2 ? (
                   <button className="primary" onClick={() => go(4)}>
@@ -615,31 +572,10 @@ export default function Dashboard() {
                   <>
                     <h3>How we estimate impact</h3>
                     <p>
-                      We multiply each leg’s km by kg CO₂e per passenger-km and
-                      add the results. Example factors use assumed average
-                      loads, independent of the moving vehicles.
-                    </p>
-                    {Object.entries(factors).map(([m, n], i) => (
-                      <div key={m} className="row line">
-                        {labels[m] || "Walk"}
-                        <span>
-                          {
-                            [
-                              "1 kg ÷ 25 riders",
-                              "10 kg ÷ 400 riders",
-                              "0.18 kg ÷ 2 riders",
-                              "0.18 kg ÷ 1 rider",
-                              "No motor",
-                            ][i]
-                          }{" "}
-                          = {n} kg/km per person
-                        </span>
-                      </div>
-                    ))}
-                    <p>
-                      These hypothetical operating values illustrate shared
-                      travel. Actual results vary with occupancy, electricity
-                      supply and vehicle efficiency. Manufacturing is excluded.
+                      We multiply the distance travelled on each bus by{" "}
+                      {emissionsPerKm} kg CO₂e per passenger-km. This assumes 1
+                      kg CO₂e per bus-km shared by 25 passengers. Actual
+                      emissions depend on the bus, occupancy and traffic.
                     </p>
                   </>
                 )}
@@ -653,15 +589,14 @@ export default function Dashboard() {
                 </div>
                 <p>
                   Road travel takes {Math.round((delay - 1) * 100)}% longer than
-                  light traffic. Metro times are unaffected. Vehicle locations
-                  and arrival times are simulated.
+                  light traffic. Bus locations and arrival times are simulated.
                 </p>
                 {all.map((v) => (
                   <button
                     className="row line"
                     key={v.id}
                     onClick={() => {
-                      change(v.r.key || v.r.mode);
+                      change(v.r.key);
                       choose(v.id);
                       zoom({ ...v });
                       go(1);
@@ -670,7 +605,7 @@ export default function Dashboard() {
                     <b>{v.id}</b>
                     {v.next}
                     <span>
-                      {duration(v.seconds * (v.r.mode === "metro" ? 1 : delay))}
+                      {duration(v.seconds * delay)}
                       <ChevronRight />
                     </span>
                   </button>

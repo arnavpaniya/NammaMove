@@ -12,34 +12,53 @@ import {
 } from "react-leaflet";
 import L from "leaflet";
 import { LocateFixed } from "lucide-react";
-import { buses, colors, corridors, places, matches, lines } from "./network";
-// Filled transit pictograms with cutouts that show the route color.
-const symbols = {
-  metro:
-    '<path fill-rule="evenodd" d="M4 6Q4 2 12 2T20 6V15Q20 18 17 18L20 22H17L15.5 20H8.5L7 22H4L7 18Q4 18 4 15ZM7 6Q6 6 6 7V11H18V7Q18 6 17 6ZM9 15A1.5 1.5 0 1 0 6 15A1.5 1.5 0 1 0 9 15M18 15A1.5 1.5 0 1 0 15 15A1.5 1.5 0 1 0 18 15"/>',
-  bus: '<path fill-rule="evenodd" d="M3 6Q3 2 7 2H17Q21 2 21 6V18H19V21H16V18H8V21H5V18H3ZM9 4V5.5H15V4ZM5 7V12H19V7ZM8 15A1.4 1.4 0 1 0 5.2 15A1.4 1.4 0 1 0 8 15M18.8 15A1.4 1.4 0 1 0 16 15A1.4 1.4 0 1 0 18.8 15"/>',
-  auto: '<path fill-rule="evenodd" d="M3 5Q3 3 6 3H18Q21 3 21 6V17H2V14L5 7H3ZM8 7L5.5 13H10V7ZM12 7V15H15V12H18V7Z"/><circle cx="5.5" cy="19" r="2.5"/><circle cx="17.5" cy="19" r="2.5"/>',
-  cab: '<path fill-rule="evenodd" d="M9 5V2H15V5H17Q19 5 20 8L22 13V20H19V18H5V20H2V13L4 8Q5 5 7 5ZM7 7L5 12H19L17 7ZM8 15A1.5 1.5 0 1 0 5 15A1.5 1.5 0 1 0 8 15M19 15A1.5 1.5 0 1 0 16 15A1.5 1.5 0 1 0 19 15"/>',
-};
-const icons = {};
-for (const { mode, key = mode, color = colors[mode] } of corridors)
-  for (const active of [true, false]) {
-    const size = active ? 36 : 28;
-    icons[key + active] = L.divIcon({
-      className:
-        "vehicle " +
-        (mode === "bus" ? "bus" : key) +
-        (active ? " selected" : ""),
-      iconSize: [size, size],
-      html: `<div style="--color:${color}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">${symbols[mode]}</svg></div>`,
-    });
-  }
+import {
+  buses,
+  busColor,
+  places,
+  matches,
+  campusStop,
+  localStops,
+} from "./network";
+const icons = [false, true].map((active) => {
+  const size = active ? 36 : 28;
+  return L.divIcon({
+    className: "vehicle bus" + (active ? " selected" : ""),
+    iconSize: [size, size],
+    html: `<div style="--color:${busColor}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M3 6Q3 2 7 2H17Q21 2 21 6V18H19V21H16V18H8V21H5V18H3ZM9 4V5.5H15V4ZM5 7V12H19V7ZM8 15A1.4 1.4 0 1 0 5.2 15A1.4 1.4 0 1 0 8 15M18.8 15A1.4 1.4 0 1 0 16 15A1.4 1.4 0 1 0 18.8 15"/></svg></div>`,
+  });
+});
 const center = [12.968, 77.608];
+const areaCenter = [13.1328, 77.5709];
+const campusIcon = L.divIcon({
+  className: "campusMarker",
+  iconSize: [118, 44],
+  iconAnchor: [109, 44],
+  html: '<span><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M1 8L12 3L23 8L12 13ZM5 12L12 15L19 12V17Q12 22 5 17ZM21 10H23V18H21Z"/></svg>BMSIT&amp;M</span>',
+});
+const nearbyLabels = new Map();
+const nearbyPlatforms = new Map();
+for (const p of localStops) {
+  const id = p.r.ids[p.i];
+  if (!nearbyPlatforms.has(id)) nearbyPlatforms.set(id, p);
+  if (!nearbyLabels.has(p.name)) nearbyLabels.set(p.name, p);
+}
+
 function viewport(map, filter) {
   const { x, y } = map.getSize();
-  if (filter !== "all")
+  if (filter === "area") {
+    const zoom = Math.max(
+      14,
+      Math.min(15.6, Math.log2((Math.min(x / 0.014, y / 0.025) * 360) / 256)),
+    );
+    // Leave room for the campus label to the west of its stop on small screens.
+    const projected = map.project(areaCenter, zoom);
+    const pin = map.project(campusStop.point, zoom);
+    projected.x = Math.min(projected.x, pin.x + x / 2 - 128);
+    map.setView(map.unproject(projected, zoom), zoom, { animate: false });
+  } else if (filter !== "all")
     map.fitBounds(
-      corridors
+      buses
         .filter((r) => matches(r, filter))
         .flatMap((r) => r.legs.flatMap((l) => l.path)),
       {
@@ -74,7 +93,7 @@ function fitSelection(map, route, point) {
   const right = full && !mobile ? 380 : 0;
   const top = full
     ? container.parentElement
-        .querySelector(".lineFilters,.busFilters")
+        .querySelector(".busFilters")
         ?.getBoundingClientRect().bottom || (innerWidth <= 760 ? 108 : 76)
     : 0;
   const paddingTopLeft = L.point(30, Math.min(y * 0.35, top + 48));
@@ -93,7 +112,7 @@ function fitSelection(map, route, point) {
       { paddingTopLeft, paddingBottomRight, animate: false },
     );
 }
-function Controls({ filter, focus, dismiss, route, selectedStop }) {
+function Controls({ filter, focus, dismiss, route, selectedStop, homeCount }) {
   const before = useRef(null);
   useMapEvent("click", dismiss);
   const map = useMap();
@@ -124,7 +143,7 @@ function Controls({ filter, focus, dismiss, route, selectedStop }) {
       observer.disconnect();
       map.off("zoomend", sizeMarkers);
     };
-  }, [map, filter, focus, route, selectedStop]);
+  }, [map, filter, focus, route, selectedStop, homeCount]);
   return (
     <>
       <ZoomControl position="bottomleft" />
@@ -153,73 +172,58 @@ export default function CityMap({
 }) {
   const chosen = vehicles.find((v) => v.id === selected);
   const route = chosen?.r.key ? chosen.r : null;
-  const metro = filter === "metro" || lines.some((r) => r.key === filter);
+
+  const [homeCount, setHomeCount] = useState(0);
   const [failed, fail] = useState(false);
   return (
     <section className={route ? "map panel inspecting" : "map panel"}>
-      {(filter === "bus" ||
-        filter === "campus" ||
-        buses.some((r) => r.key === filter)) && (
-        <div className="busFilters">
-          <button
-            aria-pressed={filter === "campus"}
-            onClick={() => setFilter("campus")}
-          >
-            BMSIT
-          </button>
-          <select
-            aria-label="BMTC route"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          >
-            <option value="bus">All BMTC routes</option>
-            <option value="campus">BMSIT campus routes</option>
-            {[true, false].map((campus) => (
-              <optgroup
-                key={String(campus)}
-                label={campus ? "BMSIT campus" : "Across Bengaluru"}
-              >
+      <div className="busFilters">
+        <button
+          aria-label="Recenter on BMSIT&M area"
+          aria-pressed={filter === "area"}
+          onClick={() => {
+            setFilter("area");
+            setHomeCount((c) => c + 1);
+          }}
+        >
+          BMSIT&amp;M
+        </button>
+        <select
+          aria-label="BMTC route"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        >
+          <option value="area">Nearby routes</option>
+          <option value="campus">Campus buses only</option>
+          <option value="all">All BMTC routes</option>
+          {["Campus services", "Near campus", "Across Bengaluru"].map(
+            (group) => (
+              <optgroup key={group} label={group}>
                 {buses
-                  .filter((r) => r.campus === campus)
+                  .filter(
+                    (r) =>
+                      (r.campus
+                        ? "Campus services"
+                        : r.nearby
+                          ? "Near campus"
+                          : "Across Bengaluru") === group,
+                  )
                   .map((r) => (
                     <option key={r.key} value={r.key}>
                       {r.description}
                     </option>
                   ))}
               </optgroup>
-            ))}
-          </select>
-          <button
-            aria-label="Clear bus filter"
-            onClick={() => setFilter("all")}
-          >
-            Clear
-          </button>
-        </div>
-      )}
-      {metro && (
-        <div className="lineFilters">
-          <button
-            aria-pressed={filter === "metro"}
-            onClick={() => setFilter("metro")}
-          >
-            All lines
-          </button>
-          {lines.map((r) => (
-            <button
-              key={r.key}
-              aria-pressed={filter === r.key}
-              onClick={() => setFilter(r.key)}
-            >
-              <i style={{ background: r.color }} />
-              {r.title.split(" ")[0]}
-            </button>
-          ))}
-        </div>
-      )}
+            ),
+          )}
+        </select>
+        <button aria-label="Clear bus filter" onClick={() => setFilter("all")}>
+          Citywide
+        </button>
+      </div>
       <MapContainer
-        center={center}
-        zoom={13}
+        center={filter === "area" ? areaCenter : center}
+        zoom={filter === "area" ? 15 : 13}
         minZoom={8}
         maxZoom={18}
         zoomSnap={0.1}
@@ -227,6 +231,7 @@ export default function CityMap({
         attributionControl={true}
       >
         <Controls
+          homeCount={homeCount}
           route={route}
           selectedStop={selectedStop}
           filter={filter}
@@ -255,7 +260,7 @@ export default function CityMap({
           <Marker
             key={v.id}
             position={v.point}
-            icon={icons[(v.r.key || v.r.mode) + (v.id === selected)]}
+            icon={icons[Number(v.id === selected)]}
             zIndexOffset={v.id === selected ? 1000 : 100}
             title={v.id}
             alt={v.id}
@@ -287,31 +292,36 @@ const NetworkLayer = memo(function NetworkLayer({ filter, stop }) {
   return (
     <>
       {" "}
-      {corridors
+      {buses
         .filter((r) => matches(r, filter))
-        .map(({ mode: m, key = m, color = colors[m], legs }) => (
+        .map(({ key, legs }) => (
           <Polyline
             key={key}
             positions={legs.flatMap((l) => l.path)}
             pathOptions={{
-              color,
-              weight:
-                m === "bus" && filter !== key
-                  ? 2.5
-                  : ["cab", "auto"].includes(m)
-                    ? 3
-                    : 5,
-              opacity: m === "bus" && filter !== key ? 0.55 : 0.85,
-              dashArray: ["cab", "auto"].includes(m) ? "6 6" : null,
+              color: busColor,
+              weight: filter === key ? 5 : 2.5,
+              opacity: filter === key ? 0.85 : 0.55,
             }}
           />
         ))}
+      {(filter === "area" || filter === "campus") && (
+        <Marker
+          position={campusStop.point}
+          icon={campusIcon}
+          title="BMSIT&M campus arrivals"
+          zIndexOffset={1200}
+          eventHandlers={{ click: () => stop(campusStop) }}
+        />
+      )}
       {places
         .filter(
           (p) =>
             matches(p.r, filter) &&
-            (p.r.mode !== "bus" ||
-              filter === p.r.key ||
+            (filter !== "area" ||
+              !nearbyPlatforms.has(p.r.ids[p.i]) ||
+              nearbyPlatforms.get(p.r.ids[p.i]) === p) &&
+            (filter === p.r.key ||
               p.name.startsWith("BMSIT") ||
               filter === "campus" ||
               zoom >= 14),
@@ -319,19 +329,38 @@ const NetworkLayer = memo(function NetworkLayer({ filter, stop }) {
         .map((p) => (
           <CircleMarker
             center={p.point}
-            key={(p.r.key || p.r.mode) + p.i}
-            radius={p.r.mode === "bus" && zoom < 14 ? 3.5 : 5}
+            key={p.r.key + p.i}
+            radius={zoom < 14 ? 3.5 : 5}
             pathOptions={{
-              color: p.r.color || colors[p.r.mode],
+              color: busColor,
               fillColor: "white",
               fillOpacity: 1,
               weight: 2.5,
             }}
             eventHandlers={{ click: () => stop(p) }}
           >
-            <Tooltip>
-              {p.name} · {p.r.title}
-            </Tooltip>
+            {filter === "area" &&
+            zoom >= 14 &&
+            nearbyLabels.get(p.name) === p &&
+            p.name !== campusStop.name &&
+            p.name !== "Nagenahalli Puttenahalli Road" ? (
+              <Tooltip
+                key="area"
+                permanent
+                direction={p.point[1] > 77.5705 ? "left" : "right"}
+                offset={[8, 0]}
+                interactive
+                bubblingMouseEvents={false}
+                eventHandlers={{ click: () => stop(p) }}
+                className="localStopLabel"
+              >
+                {p.name}
+              </Tooltip>
+            ) : (
+              <Tooltip key="regular">
+                {p.name} · {p.r.title}
+              </Tooltip>
+            )}
           </CircleMarker>
         ))}
     </>
@@ -343,7 +372,7 @@ const SelectedRoute = memo(function SelectedRoute({
   stop,
   selectedStop,
 }) {
-  const color = route.color || colors.bus;
+  const color = busColor;
   const map = useMap();
   const [zoom, setZoom] = useState(map.getZoom());
   useMapEvent("zoomend", () => setZoom(map.getZoom()));

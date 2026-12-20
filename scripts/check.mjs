@@ -18,14 +18,13 @@ try {
   console.log((await p.locator("body").innerText()).slice(0, 650));
   await p.screenshot({ path: "/tmp/move.png" });
   assert.equal(await p.locator(".vehicle img").count(), 0);
-  for (const key of ["auto", "cab", "green", "purple", "yellow", "pink"]) {
-    assert.equal(await p.locator(`.vehicle.${key} svg`).count(), 4);
-  }
+  assert.equal(await p.locator(".vehicle:not(.bus)").count(), 0);
+  assert.equal(await p.getByLabel("Transport mode").count(), 0);
   assert.doesNotMatch(
     await p.locator("body").innerText(),
     /demo mode|simulation|illustrative paths/i,
   );
-  assert.equal(await p.locator(".vehicle.bus").count(), 46);
+  assert.equal(await p.locator(".vehicle.bus").count(), 24);
   assert.equal(await p.locator(".mapHead,.theme,.dark").count(), 0);
   const checkFull = async () => {
     const { width, height } = p.viewportSize();
@@ -37,6 +36,19 @@ try {
     });
   };
   await checkFull();
+  const campus = p.locator(".campusMarker");
+  await campus.tap();
+  assert.equal(await p.locator(".arrival").count(), 10);
+  await p.getByLabel("Close stop").click();
+  await p
+    .locator(".localStopLabel")
+    .filter({ hasText: "Nagenahalli Gate" })
+    .click();
+  await p
+    .locator(".details h3")
+    .filter({ hasText: "Nagenahalli Gate" })
+    .waitFor();
+  await p.getByLabel("Close stop").click();
   assert.equal(await p.locator(".details").count(), 0);
   async function checkRoute(count) {
     await p.locator(".activeRoute").waitFor();
@@ -48,17 +60,15 @@ try {
     assert.equal(await p.locator(".routeStops li").count(), count);
     assert.equal(await p.locator(".routeStop").count(), count);
   }
-  await p.locator('.vehicle[title="PURPLE-103"]').click();
-  await p.getByLabel("Close vehicle details").waitFor();
-  await checkFull();
-  await checkRoute(37);
-  await p.waitForTimeout(1300);
-  await p.screenshot({ path: "/tmp/nm-selected.png" });
+  await p.getByLabel("BMTC route").selectOption("b-b3Uvs7TN");
+  await p.locator(".vehicle.bus").first().click();
+  await checkRoute(28);
   await p.getByLabel("Close vehicle details").click();
-  assert.equal(await p.locator(".vehicle").count(), 70);
+  await p.getByLabel("Clear bus filter").click();
+  assert.equal(await p.locator(".vehicle").count(), 56);
   assert.equal(await p.locator(".details").count(), 0);
   await p.getByLabel("NammaMove overview").click();
-  const card = p.locator(".card.metro");
+  const card = p.locator(".card.bus").first();
   const style = () =>
     card.evaluate((el) => [
       getComputedStyle(el).background,
@@ -69,8 +79,11 @@ try {
   await card.hover();
   await p.waitForTimeout(250);
   assert.deepEqual(await style(), before);
-  await p.locator(".card.bus").click();
-  await p.getByRole("button", { name: "BMSIT", exact: true }).click();
+  await p.locator(".card.bus").first().click();
+  await p
+    .getByRole("button", { name: "Recenter on BMSIT&M area", exact: true })
+    .click();
+  await p.getByLabel("BMTC route").selectOption("campus");
   assert.equal(await p.locator(".vehicle.bus").count(), 10);
   await p.getByLabel("BMTC route").selectOption("b-b3Uvs7TN");
   assert.equal(await p.locator(".details").count(), 0);
@@ -83,27 +96,11 @@ try {
   await p.locator(".arrival").filter({ hasText: "500-D" }).first().click();
   await checkRoute(51);
 
-  await p.locator(".card.metro").click();
-  assert.equal(await p.locator(".details").count(), 0);
-  assert.equal(await p.locator(".vehicle").count(), 16);
-  for (const name of ["Green", "Yellow", "Pink", "Purple"]) {
-    await p.getByRole("button", { name, exact: true }).click();
-    assert.equal(await p.locator(".details").count(), 0);
-    assert.equal(await p.locator(".vehicle").count(), 4);
-    if (name === "Green") {
-      await p.waitForTimeout(1100);
-      await p.screenshot({ path: "/tmp/namma-green.png" });
-    }
+  await p.getByText("Journeys", { exact: true }).click();
+  await p.locator(".result").first().waitFor();
+  for (const line of await p.locator(".result strong").allTextContents()) {
+    assert.ok(line.split(" → ").every((leg) => leg.startsWith("BMTC ")));
   }
-  await p.locator('.vehicle[title="PURPLE-103"]').click();
-  await p.getByText("PURPLE-103", { exact: true }).waitFor();
-  await p.locator(".routeStops button").filter({ hasText: "Majestic" }).click();
-  assert.equal(await p.locator(".arrival").count(), 8);
-  assert.match(await p.locator(".arrivalBoard").innerText(), /\d\d:\d\d/);
-  await p.screenshot({ path: "/tmp/namma-arrivals.png" });
-  await p.locator(".arrival").filter({ hasText: "Green Line" }).first().click();
-  await checkRoute(32);
-  await p.locator(".trip").click();
   await p.getByText("Compare emissions").click();
   await p.getByText("How we estimate impact").waitFor();
   await p.getByText("Traffic", { exact: true }).first().click();
@@ -112,8 +109,8 @@ try {
   assert.equal(await p.getByText("Settings", { exact: true }).count(), 0);
   await p.reload();
   await p.locator(".vehicle").first().waitFor();
-  assert.equal(await p.locator(".vehicle").count(), 70);
-  await p.getByLabel("Search").fill("BMSIT");
+  assert.equal(await p.locator(".vehicle").count(), 24);
+  await p.getByLabel("Search").fill("BMSIT&M");
   await p
     .locator(".results button")
     .filter({ hasText: /^BMSIT College Campus Yelahanka ·/ })
@@ -122,19 +119,24 @@ try {
   await p.getByText("Stop details").waitFor();
   await p.getByLabel("NammaMove overview").click();
 
-  await p.locator(".card.metro").click();
+  await p.locator(".card.bus").first().click();
   await p.getByText("Live map", { exact: true }).click();
   for (const width of [1024, 768, 390, 320]) {
     await p.setViewportSize({ width, height: 844 });
     await p.waitForTimeout(350);
     await checkFull();
+    const pin = await campus.boundingBox();
+    assert.ok(pin.x >= 0 && pin.x + pin.width <= width && pin.y > 110);
     console.log(width, await p.evaluate(() => document.body.scrollWidth));
+    if (width === 390) await p.waitForTimeout(1800);
     if (width === 390)
       await p.screenshot({ path: "/tmp/move-mobile.png", fullPage: true });
     assert.equal(await p.evaluate(() => document.body.scrollWidth), width);
   }
-  await p.getByLabel("Transport mode").selectOption("bus");
-  await p.getByRole("button", { name: "BMSIT", exact: true }).click();
+
+  await p
+    .getByRole("button", { name: "Recenter on BMSIT&M area", exact: true })
+    .click();
   assert.equal(await p.evaluate(() => document.body.scrollWidth), 320);
   await p.getByLabel("BMTC route").selectOption("b-vW5FwOBO");
   assert.equal(await p.evaluate(() => document.body.scrollWidth), 320);

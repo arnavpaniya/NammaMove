@@ -7,9 +7,7 @@ import {
   locate,
   places,
   journeys,
-  routes,
-  lines,
-  railJourney,
+  emissionsPerKm,
 } from "./network.js";
 test("interpolation stays finite across cycles for every vehicle", () => {
   for (const v of fleet)
@@ -19,82 +17,9 @@ test("interpolation stays finite across cycles for every vehicle", () => {
       assert.ok(state.seconds >= 0 && state.progress <= 1);
     }
 });
-test("a train dwells at the station and reverses at its terminus", () => {
-  const r = routes.purple;
-  const train = { r, offset: 0, reverse: false };
-  const arrival = (r.legs[0].length / r.speed) * 3600;
-  assert.deepEqual(locate(train, arrival + 1).point, r.legs[0].path.at(-1));
-  assert.equal(locate(train, arrival + 17).seconds, 0);
-  assert.equal(locate(train, arrival + 19).next, r.names[2]);
-  const cycle = (r.length / r.speed) * 3600 + 18 * r.legs.length;
-  assert.equal(locate(train, cycle + 1).end, "Challaghatta");
-});
-test("traffic changes road estimates and leaves a direct train unchanged", () => {
-  const trip = (d) => journeys(station("Majestic"), station("Indiranagar"), d);
-  for (const mode of ["cab", "metro"]) {
-    const time = (d) => trip(d).find((t) => t.legs[0].mode === mode).minutes;
-    if (mode === "metro") assert.equal(time(1), time(1.85));
-    else assert.ok(time(1) < time(1.85));
-  }
-});
-test("multi-leg emissions include access rides", () => {
-  const t = journeys(places[0], station("Indiranagar"), 1).find((t) =>
-    t.legs.some((l) => l.mode === "bus"),
-  );
-  assert.ok(t.legs.length > 1);
-  assert.equal(
-    t.co2,
-    t.legs.reduce(
-      (total, l) =>
-        total + l.distance * { auto: 0.09, bus: 0.04, walk: 0 }[l.mode],
-      0,
-    ),
-  );
-});
-test("operating sections have complete, continuous paths and bidirectional service", () => {
-  assert.deepEqual(
-    lines.map((r) => r.names.length),
-    [37, 32, 16, 6],
-  );
-  assert.equal(new Set(lines.flatMap((r) => r.names)).size, 88);
-  for (const r of lines) {
-    assert.equal(r.names.length, r.legs.length + 1);
-    r.legs.forEach((leg, i) => {
-      assert.ok(leg.length > 0);
-      if (i) assert.deepEqual(leg.path[0], r.legs[i - 1].path.at(-1));
-    });
-    assert.equal(
-      new Set(
-        fleet.filter((v) => v.r === r && v.batch < 2).map((v) => v.reverse),
-      ).size,
-      2,
-    );
-  }
-});
-test("transfers cover all four lines and work in both directions", () => {
-  const legs = railJourney("Whitefield (Kadugodi)", "Hulimavu");
-  assert.deepEqual(
-    legs.map((l) => l.from),
-    ["Whitefield (Kadugodi)", "Majestic", "RV Road", "Jayadeva Hospital"],
-  );
-  assert.deepEqual(
-    railJourney("Hulimavu", "Whitefield (Kadugodi)").map((l) => l.line),
-    legs.map((l) => l.line).reverse(),
-  );
-  const trip = journeys(station("Indiranagar"), station("Electronic City"), 1);
-  assert.deepEqual(
-    trip.find((t) => t.legs[0].mode === "metro").legs.map((l) => l.line),
-    ["Purple Line", "Green Line", "Yellow Line"],
-  );
-  assert.equal(railJourney("RV Road", "Electronic City").length, 1);
-});
-
-function station(name) {
-  return places.find((p) => p.r.mode === "metro" && p.name === name);
-}
 test("BMTC paths connect all ordered stops", () => {
-  assert.equal(buses.length, 23);
-  assert.equal(new Set(buses.flatMap((b) => b.ids)).size, 710);
+  assert.equal(buses.length, 28);
+  assert.equal(new Set(buses.flatMap((b) => b.ids)).size, 734);
   for (const r of buses) {
     assert.equal(r.legs.length + 1, r.names.length);
     assert.equal(r.ids.length, r.names.length);
@@ -125,7 +50,7 @@ test("campus variants follow published directions and appear in the planner", ()
 });
 test("BMSIT lists campus arrivals and departures across all five directional paths", () => {
   const point = places.find((p) => p.name.startsWith("BMSIT"));
-  const vehicles = fleet.filter((v) => v.batch < 4).map((v) => locate(v, 0));
+  const vehicles = fleet.map((v) => locate(v, 0));
   const rows = upcomingVisits(point, vehicles, 1.3);
   assert.equal(rows.length, 10);
   assert.equal(rows.filter((x) => x.departure).length, 6);
@@ -140,7 +65,7 @@ test("bus estimates include intermediate travel and dwell, and respect platform 
   const r = buses.find(
     (b) => b.title === "285" && b.names[0].startsWith("BMSIT"),
   );
-  const v = locate({ r, offset: 0, reverse: false }, 0);
+  const v = locate({ r, offset: 0 }, 0);
   const point = places.find((p) => p.r === r && p.i === 2);
   const opposite = places.find(
     (p) =>
@@ -157,21 +82,46 @@ test("bus estimates include intermediate travel and dwell, and respect platform 
   );
   assert.deepEqual(upcomingVisits(opposite, [v], 1), []);
 });
-test("metro interchanges combine both lines with at-stop and return timings", () => {
-  const v = fleet.filter((x) => x.batch < 4).map((x) => locate(x, 0));
-  const point = station("Majestic");
-  const rows = upcomingVisits(point, v, 1);
-  assert.deepEqual(rows, upcomingVisits(point, v, 1.85));
-  assert.equal(rows.length, 8);
+
+test("only buses run and every path has two active buses", () => {
+  assert.equal(fleet.length, 56);
+  assert.ok(fleet.every((v) => v.r.mode === "bus"));
+  for (const r of buses) assert.equal(fleet.filter((v) => v.r === r).length, 2);
+});
+test("directions use bus-only trips with at most one shared-stop transfer", () => {
+  const from = places.find((p) => p.name.startsWith("BMSIT"));
+  const to = places.find((p) => p.name.includes("Majestic"));
+  const trips = journeys(from, to, 1);
+  assert.equal(trips[0].legs[0].line, "BMTC 285-M");
+  assert.equal(trips[0].legs.length, 1);
+  assert.ok(journeys(from, to, 1.85)[0].minutes > trips[0].minutes);
+  assert.ok(trips.some((t) => t.legs.length === 2));
+  for (const t of trips) {
+    assert.ok(t.legs.every((l) => l.mode === "bus"));
+    assert.equal(
+      t.co2,
+      t.legs.reduce((sum, l) => sum + l.distance, 0) * emissionsPerKm,
+    );
+  }
   assert.deepEqual(
-    new Set(rows.map((x) => x.vehicle.r.key)),
-    new Set(["purple", "green"]),
+    journeys(
+      from,
+      places.find((p) => p.name === "Attibele"),
+      1,
+    ),
+    [],
   );
-  const train = { r: routes.purple, offset: 0, reverse: false };
-  const first = locate(train, 0);
-  const atStop = locate(train, first.seconds + 5);
-  const visit = (p) => upcomingVisits(p, [atStop], 1)[0];
-  assert.equal(visit(station(first.next)).seconds, 0);
-  assert.ok(visit(station("Challaghatta")).nextRun);
-  assert.equal(visit(station("Challaghatta")).destination, "Challaghatta");
+});
+test("nearby routes include Avalahalli and Nagenahalli without mislabeling campus service", () => {
+  const local = buses.filter((r) => r.nearby);
+  assert.equal(local.length, 12);
+  assert.deepEqual(
+    new Set(local.filter((r) => !r.campus).map((r) => r.title)),
+    new Set(["285-M", "285-AA", "285-A", "285-CC"]),
+  );
+  assert.ok(
+    local
+      .filter((r) => !r.campus)
+      .every((r) => r.names.includes("Nagenahalli Gate")),
+  );
 });

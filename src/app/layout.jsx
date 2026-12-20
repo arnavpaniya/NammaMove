@@ -3,7 +3,7 @@ import "leaflet/dist/leaflet.css";
 import "./style.css";
 export const metadata = {
   title: "NammaMove · Bengaluru",
-  description: "Explore Bengaluru metro lines, bus routes and journey options.",
+  description: "Explore BMTC bus routes, stops and arrivals in Bengaluru.",
 };
 export default function Layout({ children }) {
   return (
